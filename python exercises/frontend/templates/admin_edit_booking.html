@@ -1,0 +1,109 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Edit Booking</title>
+
+    <style>
+        body {
+            font-family: Arial;
+            background: #f1f5fb;
+            margin: 0;
+            padding: 40px;
+            color: #26334a;
+        }
+
+        .container {
+            background: white;
+            max-width: 550px;
+            margin: auto;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px #dce3ee;
+        }
+
+        h2 {
+            color: #14213d;
+        }
+
+        label {
+            display: block;
+            margin-top: 15px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            margin-top: 7px;
+            box-sizing: border-box;
+            border: 1px solid #ccd5e2;
+            border-radius: 6px;
+        }
+
+        button {
+            margin-top: 25px;
+            padding: 12px 20px;
+            background: #2865c7;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        a {
+            margin-left: 15px;
+            color: #2865c7;
+            text-decoration: none;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>Edit Booking #{{ booking.id }}</h2>
+
+    <form method="POST">
+
+        <label>User Name</label>
+        <input type="text" name="name"
+               value="{{ booking.name }}" required>
+
+        <label>Email</label>
+        <input type="email" name="email"
+               value="{{ booking.email }}" required>
+
+        <label>Phone Number</label>
+        <input type="text" name="phone_number"
+               value="{{ booking.phone_number }}" required>
+
+        <label>Booking Date</label>
+        <input type="date" name="booking_date"
+               value="{{ booking.booking_date }}" required>
+
+        <label>Time Slot</label>
+        <select name="time_slot" required>
+            {% for slot in [
+                '09:00 AM - 12:00 PM',
+                '12:00 PM - 03:00 PM',
+                '03:00 PM - 06:00 PM',
+                '06:00 PM - 09:00 PM'
+            ] %}
+                <option value="{{ slot }}"
+                    {% if booking.time_slot == slot %}selected{% endif %}>
+                    {{ slot }}
+                </option>
+            {% endfor %}
+        </select>
+
+        <button type="submit">Save Changes</button>
+
+        <a href="/admin/bookings">Back</a>
+
+    </form>
+
+</div>
+
+</body>
+</html>

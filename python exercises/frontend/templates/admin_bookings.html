@@ -1,0 +1,245 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Bookings</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f5fb;
+            color: #26334a;
+        }
+
+        .sidebar {
+            width: 230px;
+            height: 100vh;
+            background: #14213d;
+            position: fixed;
+            padding: 20px;
+        }
+
+        .sidebar h2 {
+            color: white;
+            margin-bottom: 35px;
+        }
+
+        .sidebar a {
+            display: block;
+            color: white;
+            text-decoration: none;
+            padding: 15px;
+            border-radius: 7px;
+            margin-bottom: 8px;
+        }
+
+        .sidebar a:hover,
+        .sidebar .active {
+            background: #2865c7;
+        }
+
+        .main {
+            margin-left: 230px;
+            padding: 35px;
+        }
+
+        .main h1 {
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #718096;
+            margin-bottom: 25px;
+        }
+
+        .container {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px #dce3ee;
+            overflow-x: auto;
+        }
+
+        input {
+            padding: 12px;
+            width: 280px;
+            border: 1px solid #ccd5e2;
+            border-radius: 6px;
+        }
+
+        button, .reset {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .search-btn {
+            background: #2865c7;
+            color: white;
+        }
+
+        .reset {
+            background: #e8edf5;
+            color: #26334a;
+        }
+
+        table {
+            width: 100%;
+            min-width: 1200px;
+            border-collapse: collapse;
+            margin-top: 25px;
+        }
+
+        th, td {
+            padding: 14px 12px;
+            text-align: left;
+            border-bottom: 1px solid #e3e9f2;
+        }
+
+        th {
+            background: #edf2fa;
+            color: #263d63;
+        }
+
+        .booked {
+            color: #087b50;
+            background: #d9f7e9;
+            padding: 6px 10px;
+            border-radius: 15px;
+        }
+
+        .cancelled {
+            color: #c62828;
+            background: #ffe0e0;
+            padding: 6px 10px;
+            border-radius: 15px;
+        }
+
+        .edit-btn {
+            background: #2865c7;
+            color: white;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 5px;
+        }
+
+        .cancel-btn {
+            background: #dc3545;
+            color: white;
+            padding: 8px 12px;
+        }
+
+        .disabled {
+            color: #888;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="sidebar">
+    <h2>Book My Seat</h2>
+
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/workspaces">Workspaces</a>
+    <a href="/admin/seats">Seats</a>
+    <a href="/admin/bookings" class="active">Bookings</a>
+    <a href="/logout">Logout</a>
+</div>
+
+<div class="main">
+
+    <h1>All Bookings</h1>
+    <p class="subtitle">View and manage all workspace bookings</p>
+
+    <div class="container">
+
+        <form method="GET" action="/admin/bookings">
+            <input type="text"
+                   name="search_id"
+                   placeholder="Search Reference ID"
+                   value="{{ search_id }}">
+
+            <button class="search-btn" type="submit">Search</button>
+            <a class="reset" href="/admin/bookings">Reset</a>
+        </form>
+
+        <table>
+            <tr>
+                <th>Reference ID</th>
+                <th>User</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Workspace</th>
+                <th>Location</th>
+                <th>Seat</th>
+                <th>Date</th>
+                <th>Time Slot</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+
+            {% for booking in bookings %}
+            <tr>
+                <td>{{ booking.booking_id }}</td>
+                <td>{{ booking.name }}</td>
+                <td>{{ booking.email }}</td>
+                <td>{{ booking.phone_number }}</td>
+                <td>{{ booking.workspace_name }}</td>
+                <td>{{ booking.location }}</td>
+                <td>{{ booking.seat_number }}</td>
+                <td>{{ booking.booking_date }}</td>
+                <td>{{ booking.time_slot }}</td>
+
+                <td>
+                    {% if booking.status == 'Booked' %}
+                        <span class="booked">Booked</span>
+                    {% else %}
+                        <span class="cancelled">Cancelled</span>
+                    {% endif %}
+                </td>
+
+                <td>
+                    <a class="edit-btn"
+                       href="/admin/edit-booking/{{ booking.booking_id }}">
+                       Edit
+                    </a>
+
+                    {% if booking.status == 'Booked' %}
+                    <form method="POST"
+                          action="/admin/cancel-booking/{{ booking.booking_id }}"
+                          style="display:inline;"
+                          onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+
+                        <button class="cancel-btn" type="submit">
+                            Cancel
+                        </button>
+                    </form>
+                    {% else %}
+                        <span class="disabled">Cancelled</span>
+                    {% endif %}
+                </td>
+            </tr>
+
+            {% else %}
+            <tr>
+                <td colspan="11">No bookings found.</td>
+            </tr>
+            {% endfor %}
+
+        </table>
+
+    </div>
+
+</div>
+
+</body>
+</html>
