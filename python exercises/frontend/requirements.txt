@@ -1,0 +1,5 @@
+Flask
+phonenumbers
+reportlab
+Pillow
+gunicorn
