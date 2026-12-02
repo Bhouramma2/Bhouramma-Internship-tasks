@@ -11,6 +11,7 @@ from flask import send_file
 from io import BytesIO
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
+from reportlab.lib.colors import HexColor
 
 app = Flask(__name__)
 app.secret_key = "workspace_booking_secret_key"
@@ -86,6 +87,35 @@ def create_table():
         )
     """)
 
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS bookings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            seat_id INTEGER NOT NULL,
+            booking_date TEXT NOT NULL,
+            time_slot TEXT NOT NULL DEFAULT 'Full Day',
+            status TEXT DEFAULT 'Booked',
+            name TEXT,
+            email TEXT,
+            phone_number TEXT,
+            FOREIGN KEY (user_id) REFERENCES users(id),
+            FOREIGN KEY (seat_id) REFERENCES seats(id)
+        )
+    """)
+
+    # Allow the same seat to be booked on different dates and time slots
+    cursor.execute("""
+        DROP INDEX IF EXISTS one_active_booking_per_seat
+    """)
+
+    cursor.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS unique_active_seat_date_time
+        ON bookings(seat_id, booking_date, time_slot)
+        WHERE status = 'Booked'
+    """)
+
+
         # Store booking and cancellation activity history
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS booking_activity (
@@ -114,6 +144,18 @@ def create_table():
 
     if "phone_number" not in booking_columns:
         cursor.execute("ALTER TABLE bookings ADD COLUMN phone_number TEXT")
+
+    if "check_in_time" not in booking_columns:
+        cursor.execute("""
+        ALTER TABLE bookings
+        ADD COLUMN check_in_time TEXT
+    """)
+
+    if "check_out_time" not in booking_columns:
+        cursor.execute("""
+        ALTER TABLE bookings
+        ADD COLUMN check_out_time TEXT
+    """)
 
     # Prevent duplicate seat numbers in one workspace
     cursor.execute("""
@@ -340,36 +382,81 @@ def workspaces():
         return redirect(url_for("login"))
 
     search = request.args.get("search", "").strip()
+
+    booking_date = request.args.get(
+        "booking_date", datetime.now().strftime("%Y-%m-%d")
+    )
+
+    time_slot = request.args.get("time_slot", "09:00-12:00")
+
+    multiple_dates = request.args.get("multiple_dates", "")
+    additional_date = request.args.get("additional_date", "").strip()
+
+    slot_mapping = {
+        "09:00-12:00": "09:00 AM - 12:00 PM",
+        "12:00-15:00": "12:00 PM - 03:00 PM",
+        "15:00-18:00": "03:00 PM - 06:00 PM",
+        "18:00-21:00": "06:00 PM - 09:00 PM"
+    }
+
+    database_time_slot = slot_mapping.get(
+        time_slot, "09:00 AM - 12:00 PM"
+    )
     conn = connect_db()
 
     try:
         workspace_list = conn.execute("""
             SELECT
                 w.*,
-                COUNT(s.id) AS total_seats,
-                COALESCE(
-                    SUM(CASE WHEN s.status = 'Available' THEN 1 ELSE 0 END),
-                    0
-                ) AS available_seats,
-                COALESCE(
-                    SUM(CASE WHEN s.status = 'Booked' THEN 1 ELSE 0 END),
-                    0
-                ) AS booked_seats
+                COUNT(DISTINCT s.id) AS total_seats,
+
+                COUNT(DISTINCT CASE
+                    WHEN b.id IS NOT NULL THEN s.id
+                END) AS booked_seats,
+
+                COUNT(DISTINCT s.id) -
+                COUNT(DISTINCT CASE
+                    WHEN b.id IS NOT NULL THEN s.id
+                END) AS available_seats
+
             FROM workspaces w
-            LEFT JOIN seats s ON w.id = s.workspace_id
+
+            LEFT JOIN seats s
+                ON w.id = s.workspace_id
+                AND s.status != 'Inactive'
+
+            LEFT JOIN bookings b
+                ON s.id = b.seat_id
+                AND b.booking_date = ?
+                AND b.time_slot = ?
+                AND b.status = 'Booked'
+
             WHERE w.workspace_name LIKE ?
-               OR w.location LIKE ?
+                OR w.location LIKE ?
+
             GROUP BY w.id
             ORDER BY w.id
-        """, (f"%{search}%", f"%{search}%")).fetchall()
 
+        """, (
+            booking_date,
+            database_time_slot,
+            f"%{search}%",
+            f"%{search}%"
+        )).fetchall()
+
+        
     finally:
         conn.close()
 
     return render_template(
         "workspaces.html",
         workspaces=workspace_list,
-        search=search
+        search=search,
+        booking_date=booking_date,
+        time_slot=time_slot,
+        database_time_slot=database_time_slot,
+        multiple_dates=multiple_dates,
+        additional_date=additional_date
     )
 
 
@@ -410,6 +497,8 @@ def display_seats(workspace_id):
     selected_time = request.args.get(
         "time_slot", "09:00 AM - 12:00 PM"
     )
+    multiple_dates = request.args.get("multiple_dates", "")
+    additional_date = request.args.get("additional_date", "")
 
     allowed_slots = [
         "09:00 AM - 12:00 PM",
@@ -420,16 +509,28 @@ def display_seats(workspace_id):
 
     try:
         datetime.strptime(selected_date, "%Y-%m-%d")
-
         if selected_date < today:
             selected_date = today
-
-        if selected_time not in allowed_slots:
-            selected_time = allowed_slots[0]
-
     except ValueError:
         selected_date = today
+
+    if selected_time not in allowed_slots:
         selected_time = allowed_slots[0]
+
+    if multiple_dates == "yes":
+        try:
+            extra_date = datetime.strptime(
+                additional_date, "%Y-%m-%d"
+            ).date()
+
+            if extra_date <= datetime.strptime(
+                selected_date, "%Y-%m-%d"
+            ).date():
+                multiple_dates = ""
+                additional_date = ""
+        except ValueError:
+            multiple_dates = ""
+            additional_date = ""
 
     conn = connect_db()
 
@@ -452,15 +553,24 @@ def display_seats(workspace_id):
             ORDER BY gender_section, seat_number
         """, (workspace_id,)).fetchall()
 
-        booked_rows = conn.execute("""
+        booking_dates = [selected_date]
+
+        if multiple_dates == "yes":
+            booking_dates.append(additional_date)
+
+        placeholders = ",".join("?" for _ in booking_dates)
+
+        booked_rows = conn.execute(f"""
             SELECT seat_id
             FROM bookings
-            WHERE booking_date = ?
+            WHERE booking_date IN ({placeholders})
               AND time_slot = ?
               AND status = 'Booked'
-        """, (selected_date, selected_time)).fetchall()
+        """, (*booking_dates, selected_time)).fetchall()
 
-        booked_seat_ids = [row["seat_id"] for row in booked_rows]
+        booked_seat_ids = list(set(
+            row["seat_id"] for row in booked_rows
+        ))
 
         total_seats = len(seats)
         booked_seats = sum(
@@ -480,7 +590,9 @@ def display_seats(workspace_id):
             selected_date=selected_date,
             selected_time=selected_time,
             today=today,
-            time_slots=allowed_slots
+            time_slots=allowed_slots,
+            multiple_dates=multiple_dates,
+            additional_date=additional_date
         )
 
     except sqlite3.Error:
@@ -502,6 +614,8 @@ def booking_details(seat_id):
     today = datetime.now().strftime("%Y-%m-%d")
 
     booking_date = request.args.get("booking_date", today)
+    additional_date = request.args.get("additional_date", "")
+    multiple_dates = request.args.get("multiple_dates", "")
     time_slot = request.args.get(
         "time_slot",
         "09:00 AM - 12:00 PM"
@@ -555,11 +669,15 @@ def booking_details(seat_id):
             user=user,
             today=today,
             selected_date=booking_date,
-            selected_time=time_slot
+            selected_time=time_slot,
+            additional_date=additional_date,
+            multiple_dates=multiple_dates
         )
 
     finally:
         conn.close()
+
+# ---------------- BOOK SEAT ----------------
 
 # ---------------- BOOK SEAT ----------------
 
@@ -572,6 +690,8 @@ def book_seat(seat_id):
     email = request.form.get("email", "").strip()
     phone_number = request.form.get("phone_number", "").strip()
     booking_date = request.form.get("booking_date", "").strip()
+    multiple_dates = request.form.get("multiple_dates", "")
+    additional_date = request.form.get("additional_date", "").strip()
     time_slot = request.form.get("time_slot", "").strip()
 
     allowed_slots = [
@@ -585,25 +705,43 @@ def book_seat(seat_id):
         flash("Please fill all fields.")
         return redirect(url_for("booking_details", seat_id=seat_id))
 
+    if time_slot not in allowed_slots:
+        flash("Please select a valid time slot.")
+        return redirect(url_for("booking_details", seat_id=seat_id))
+
+    # Validate booking dates
     try:
-        selected_date = datetime.strptime(booking_date, "%Y-%m-%d").date()
+        selected_date = datetime.strptime(
+            booking_date, "%Y-%m-%d"
+        ).date()
 
         if selected_date < datetime.now().date():
             flash("Please select today or a future date.")
             return redirect(url_for("booking_details", seat_id=seat_id))
 
+        booking_dates = [booking_date]
+
+        if multiple_dates == "yes":
+            extra_date = datetime.strptime(
+                additional_date, "%Y-%m-%d"
+            ).date()
+
+            if extra_date <= selected_date:
+                flash("Additional date must be after the booking date.")
+                return redirect(url_for("booking_details", seat_id=seat_id))
+
+            booking_dates.append(additional_date)
+
     except ValueError:
-        flash("Invalid booking date.")
+        flash("Please select valid booking dates.")
         return redirect(url_for("booking_details", seat_id=seat_id))
 
-    if time_slot not in allowed_slots:
-        flash("Please select a valid time slot.")
-        return redirect(url_for("booking_details", seat_id=seat_id))
-
+    # Validate email
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         flash("Enter a valid email address.")
         return redirect(url_for("booking_details", seat_id=seat_id))
 
+    # Validate phone number
     try:
         phone = phonenumbers.parse(phone_number, None)
 
@@ -621,7 +759,6 @@ def book_seat(seat_id):
         return redirect(url_for("booking_details", seat_id=seat_id))
 
     conn = connect_db()
-    workspace_id = None
 
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -638,99 +775,116 @@ def book_seat(seat_id):
             flash("Seat not found or inactive.")
             return redirect(url_for("workspaces"))
 
-        workspace_id = seat["workspace_id"]
+        # Check availability for ALL selected dates first
+        for date_value in booking_dates:
+            existing_booking = conn.execute("""
+                SELECT id
+                FROM bookings
+                WHERE seat_id = ?
+                  AND booking_date = ?
+                  AND time_slot = ?
+                  AND status = 'Booked'
+            """, (seat_id, date_value, time_slot)).fetchone()
 
-        # Check whether this seat is already booked
-        # for the selected date and time slot
-        existing_booking = conn.execute("""
-            SELECT id
-            FROM bookings
-            WHERE seat_id = ?
-              AND booking_date = ?
-              AND time_slot = ?
-              AND status = 'Booked'
-        """, (seat_id, booking_date, time_slot)).fetchone()
+            if existing_booking:
+                conn.rollback()
+                flash(
+                    f"This seat is already booked for {date_value} "
+                    f"at the selected time."
+                )
+                return redirect(url_for(
+                    "booking_details",
+                    seat_id=seat_id,
+                    booking_date=booking_date,
+                    time_slot=time_slot,
+                    multiple_dates=multiple_dates,
+                    additional_date=additional_date
+                ))
 
-        if existing_booking:
-            conn.rollback()
-            flash("This seat is already booked for the selected date and time.")
-            return redirect(url_for("booking_details", seat_id=seat_id))
+        # Save bookings only after every date is available
+        created_bookings = []
 
-        booking_cursor = conn.execute("""
-            INSERT INTO bookings (
-                user_id, seat_id, booking_date, time_slot,
-                status, name, email, phone_number
-            )
-            VALUES (?, ?, ?, ?, 'Booked', ?, ?, ?)
-        """, (
-            session["user_id"],
-            seat_id,
-            booking_date,
-            time_slot,
-            name,
-            email,
-            phone_number
-        ))
+        for date_value in booking_dates:
+            cursor = conn.execute("""
+                INSERT INTO bookings (
+                    user_id, seat_id, booking_date, time_slot,
+                    status, name, email, phone_number
+                )
+                VALUES (?, ?, ?, ?, 'Booked', ?, ?, ?)
+            """, (
+                session["user_id"],
+                seat_id,
+                date_value,
+                time_slot,
+                name,
+                email,
+                phone_number
+            ))
 
-        booking_id = booking_cursor.lastrowid
+            booking_id = cursor.lastrowid
 
-        # Keep the seat status updated for existing project features
+            booking = conn.execute("""
+                SELECT
+                    b.id AS booking_id,
+                    b.name,
+                    b.email,
+                    b.phone_number,
+                    b.booking_date,
+                    b.time_slot,
+                    b.status,
+                    s.seat_number,
+                    s.workspace_id,
+                    w.workspace_name,
+                    w.location
+                FROM bookings b
+                JOIN seats s ON b.seat_id = s.id
+                JOIN workspaces w ON s.workspace_id = w.id
+                WHERE b.id = ?
+            """, (booking_id,)).fetchone()
+
+            conn.execute("""
+                INSERT INTO booking_activity (
+                    booking_id, user_name, email,
+                    workspace_name, seat_number,
+                    action, activity_date
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                booking_id,
+                name,
+                email,
+                booking["workspace_name"],
+                booking["seat_number"],
+                "Booked",
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            ))
+
+            created_bookings.append(booking)
+
         conn.execute("""
             UPDATE seats
             SET status = 'Booked'
             WHERE id = ?
         """, (seat_id,))
 
-        booking = conn.execute("""
-            SELECT
-                b.id AS booking_id,
-                b.name,
-                b.email,
-                b.phone_number,
-                b.booking_date,
-                b.time_slot,
-                b.status,
-                s.seat_number,
-                s.workspace_id,
-                w.workspace_name,
-                w.location
-            FROM bookings b
-            JOIN seats s ON b.seat_id = s.id
-            JOIN workspaces w ON s.workspace_id = w.id
-            WHERE b.id = ?
-        """, (booking_id,)).fetchone()
-
-        conn.execute("""
-            INSERT INTO booking_activity (
-                booking_id, user_name, email,
-                workspace_name, seat_number,
-                action, activity_date
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            booking_id,
-            name,
-            email,
-            booking["workspace_name"],
-            booking["seat_number"],
-            "Booked",
-            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        ))
-
         conn.commit()
-        flash("Seat booked successfully!")
+
+        flash(
+            f"Successfully booked {len(created_bookings)} date(s)!"
+        )
 
         return render_template(
             "booking_success.html",
-            booking=booking,
+            booking=created_bookings[0],
+            bookings=created_bookings,
             show_success=True
         )
 
     except sqlite3.IntegrityError:
         conn.rollback()
         logging.exception("Booking conflict")
-        flash("This seat is already booked for that date and time.")
-        return redirect(url_for("booking_details", seat_id=seat_id))
+        flash("A booking conflict occurred. Please check availability.")
+        return redirect(url_for("workspaces"))
 
     except Exception:
         conn.rollback()
@@ -741,9 +895,189 @@ def book_seat(seat_id):
     finally:
         conn.close()
 
+# ---------------- CHECK IN ----------------
 
-# ---------------- MY BOOKINGS ----------------------------------------
+@app.route("/check-in/<int:booking_id>", methods=["POST"])
+def check_in(booking_id):
 
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    conn = connect_db()
+
+    try:
+        booking = conn.execute("""
+            SELECT * FROM bookings
+            WHERE id = ? AND user_id = ? AND status = 'Booked'
+        """, (booking_id, session["user_id"])).fetchone()
+
+        if not booking:
+            flash("Booking not found or unavailable.")
+            return redirect(url_for("my_bookings"))
+
+        if booking["check_in_time"]:
+            flash("You have already checked in.")
+            return redirect(url_for("my_bookings"))
+
+        # Get current date and time
+        now = datetime.now()
+
+        # Check reservation date
+        booking_date = datetime.strptime(
+            booking["booking_date"], "%Y-%m-%d"
+        ).date()
+
+        if now.date() < booking_date:
+            flash("Check-in is allowed only on the reservation date.")
+            return redirect(url_for("my_bookings"))
+
+        if now.date() > booking_date:
+            flash("Your reservation date has expired.")
+            return redirect(url_for("my_bookings"))
+
+        # Get reserved time slot
+        time_slot = booking["time_slot"]
+
+        if " - " in time_slot:
+            start_time, end_time = time_slot.split(" - ")
+            time_format = "%I:%M %p"
+        else:
+            start_time, end_time = time_slot.split("-")
+            time_format = "%H:%M"
+
+        start_datetime = datetime.strptime(
+            f"{booking['booking_date']} {start_time.strip()}",
+            "%Y-%m-%d " + time_format
+        )
+
+        end_datetime = datetime.strptime(
+            f"{booking['booking_date']} {end_time.strip()}",
+            "%Y-%m-%d " + time_format
+        )
+
+        # Validate reserved time
+        if now < start_datetime:
+            flash("Check-in is allowed only during your reserved time slot.")
+            return redirect(url_for("my_bookings"))
+
+        if now >= end_datetime:
+            flash("Your reserved time slot has expired.")
+            return redirect(url_for("my_bookings"))
+
+        # Save check-in time
+        check_in_time = now.strftime("%Y-%m-%d %H:%M:%S")
+
+        conn.execute("""
+            UPDATE bookings
+            SET check_in_time = ?
+            WHERE id = ?
+        """, (check_in_time, booking_id))
+
+        conn.commit()
+        flash("Check-in completed successfully!")
+
+    except ValueError:
+        flash("Invalid booking date or time slot.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("my_bookings"))
+
+
+
+# ---------------- CHECK OUT ----------------
+
+@app.route("/check-out/<int:booking_id>", methods=["POST"])
+def check_out(booking_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    conn = connect_db()
+
+    try:
+        booking = conn.execute("""
+            SELECT * FROM bookings
+            WHERE id = ? AND user_id = ? AND status = 'Booked'
+        """, (booking_id, session["user_id"])).fetchone()
+
+        if not booking:
+            flash("Booking not found or unavailable.")
+            return redirect(url_for("my_bookings"))
+
+        if not booking["check_in_time"]:
+            flash("Please check in before checking out.")
+            return redirect(url_for("my_bookings"))
+
+        if booking["check_out_time"]:
+            flash("You have already checked out.")
+            return redirect(url_for("my_bookings"))
+
+        # Get current date and time
+        now = datetime.now()
+
+        # Check reservation date
+        booking_date = datetime.strptime(
+            booking["booking_date"], "%Y-%m-%d"
+        ).date()
+
+        if now.date() < booking_date:
+            flash("Check-out is allowed only on the reservation date.")
+            return redirect(url_for("my_bookings"))
+
+        if now.date() > booking_date:
+            flash("Your reservation date has expired.")
+            return redirect(url_for("my_bookings"))
+
+        # Get reserved time slot
+        time_slot = booking["time_slot"]
+
+        if " - " in time_slot:
+            start_time, end_time = time_slot.split(" - ")
+            time_format = "%I:%M %p"
+        else:
+            start_time, end_time = time_slot.split("-")
+            time_format = "%H:%M"
+
+        start_datetime = datetime.strptime(
+            f"{booking['booking_date']} {start_time.strip()}",
+            "%Y-%m-%d " + time_format
+        )
+
+        end_datetime = datetime.strptime(
+            f"{booking['booking_date']} {end_time.strip()}",
+            "%Y-%m-%d " + time_format
+        )
+
+        # Validate reserved time
+        if now < start_datetime:
+            flash("Check-out is allowed only during your reserved time slot.")
+            return redirect(url_for("my_bookings"))
+
+        if now >= end_datetime:
+            flash("Your reserved time slot has expired.")
+            return redirect(url_for("my_bookings"))
+
+        # Save check-out time
+        check_out_time = now.strftime("%Y-%m-%d %H:%M:%S")
+
+        conn.execute("""
+            UPDATE bookings
+            SET check_out_time = ?
+            WHERE id = ?
+        """, (check_out_time, booking_id))
+
+        conn.commit()
+        flash("Check-out completed successfully!")
+
+    except ValueError:
+        flash("Invalid booking date or time slot.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("my_bookings"))
 
 # ---------------- MY BOOKINGS ----------------
 
@@ -765,6 +1099,8 @@ def my_bookings():
                 b.booking_date,
                 b.time_slot,
                 b.status,
+                b.check_in_time,
+                b.check_out_time,
                 s.seat_number,
                 w.workspace_name,
                 w.location
@@ -827,11 +1163,11 @@ def view_booking(booking_id):
         show_success=False
     )
 
-
 # ---------------- DOWNLOAD BOOKING PDF ----------------
 
 @app.route("/download-booking-pdf/<int:booking_id>")
 def download_booking_pdf(booking_id):
+
     if "user_id" not in session:
         return redirect(url_for("login"))
 
@@ -845,6 +1181,7 @@ def download_booking_pdf(booking_id):
                 b.email,
                 b.phone_number,
                 b.booking_date,
+                b.time_slot,
                 b.status,
                 s.seat_number,
                 w.workspace_name,
@@ -862,34 +1199,122 @@ def download_booking_pdf(booking_id):
         flash("Booking not found.")
         return redirect(url_for("my_bookings"))
 
+    # Create PDF
     pdf_file = BytesIO()
     pdf = canvas.Canvas(pdf_file, pagesize=A4)
 
-    pdf.setFont("Helvetica-Bold", 20)
-    pdf.drawCentredString(300, 800, "BOOK MY SEAT")
+    width, height = A4
 
-    pdf.setFont("Helvetica-Bold", 16)
-    pdf.drawCentredString(300, 765, "Booking Confirmation")
+    # Background
+    pdf.setFillColor(HexColor("#f1f5fb"))
+    pdf.rect(0, 0, width, height, fill=1, stroke=0)
 
-    pdf.setFont("Helvetica", 12)
+    # Header
+    pdf.setFillColor(HexColor("#142d50"))
+    pdf.roundRect(40, height - 155, width - 80, 115, 12, fill=1, stroke=0)
 
-    details = [
-        ("Booking ID", booking["booking_id"]),
-        ("Name", booking["name"]),
-        ("Email", booking["email"]),
-        ("Phone Number", booking["phone_number"]),
-        ("Workspace", booking["workspace_name"]),
-        ("Location", booking["location"]),
-        ("Seat Number", booking["seat_number"]),
-        ("Booking Date", booking["booking_date"]),
-        ("Status", booking["status"])
-    ]
+    pdf.setFillColor(HexColor("#ffffff"))
+    pdf.setFont("Helvetica-Bold", 23)
+    pdf.drawCentredString(width / 2, height - 85, "BOOK MY SEAT")
 
-    y = 710
+    pdf.setFont("Helvetica", 11)
+    pdf.drawCentredString(
+        width / 2, height - 108,
+        "WORKSPACE BOOKING CONFIRMATION"
+    )
 
-    for label, value in details:
-        pdf.drawString(90, y, f"{label}: {value or ''}")
-        y -= 35
+    # Booking status
+    status = booking["status"] or "Unknown"
+
+    if status == "Booked":
+        pdf.setFillColor(HexColor("#198754"))
+    else:
+        pdf.setFillColor(HexColor("#dc3545"))
+
+    # Center Booking Status Badge
+    badge_width = 160
+    badge_height = 25
+    badge_x = (width / 2) - (badge_width / 2)
+
+    pdf.roundRect(
+    badge_x, height - 140,
+    badge_width, badge_height,
+    8, fill=1, stroke=0
+)
+
+    pdf.setFillColor(HexColor("#ffffff"))
+    pdf.setFont("Helvetica-Bold", 10)
+
+    pdf.drawCentredString(
+    width / 2,
+    height - 132,
+    status.upper()
+)
+
+    # Booking Reference
+    pdf.setFillColor(HexColor("#ffffff"))
+    pdf.roundRect(40, height - 225, width - 80, 52, 10, fill=1, stroke=0)
+
+    pdf.setFillColor(HexColor("#718096"))
+    pdf.setFont("Helvetica", 9)
+    pdf.drawString(60, height - 190, "BOOKING REFERENCE ID")
+
+    pdf.setFillColor(HexColor("#2865c7"))
+    pdf.setFont("Helvetica-Bold", 17)
+    pdf.drawString(60, height - 212, f"#{booking['booking_id']}")
+
+    # Details Card
+    pdf.setFillColor(HexColor("#ffffff"))
+    pdf.roundRect(40, 165, width - 80, 430, 10, fill=1, stroke=0)
+
+    # Personal Details
+    pdf.setFillColor(HexColor("#142d50"))
+    pdf.setFont("Helvetica-Bold", 14)
+    pdf.drawString(60, 565, "Personal Details")
+
+    def draw_row(label, value, y):
+        pdf.setFillColor(HexColor("#718096"))
+        pdf.setFont("Helvetica", 10)
+        pdf.drawString(65, y, label)
+
+        pdf.setFillColor(HexColor("#26334a"))
+        pdf.setFont("Helvetica-Bold", 10)
+        pdf.drawString(190, y, str(value or "-"))
+
+    draw_row("Name", booking["name"], 535)
+    draw_row("Email", booking["email"], 505)
+    draw_row("Phone Number", booking["phone_number"], 475)
+    draw_row("Booking Date", booking["booking_date"], 445)
+
+    # Divider
+    pdf.setStrokeColor(HexColor("#e3e9f2"))
+    pdf.line(60, 425, width - 60, 425)
+
+    # Workspace Details
+    pdf.setFillColor(HexColor("#142d50"))
+    pdf.setFont("Helvetica-Bold", 14)
+    pdf.drawString(60, 395, "Workspace Details")
+
+    draw_row("Workspace", booking["workspace_name"], 365)
+    draw_row("Location", booking["location"], 335)
+    draw_row("Seat Number", booking["seat_number"], 305)
+    draw_row("Time Slot", booking["time_slot"], 275)
+    draw_row("Status", status, 245)
+
+    # Footer
+    pdf.setFillColor(HexColor("#142d50"))
+    pdf.setFont("Helvetica-Bold", 12)
+    pdf.drawCentredString(
+        width / 2, 105,
+        "Thank You for Choosing Book My Seat!"
+    )
+
+    pdf.setFillColor(HexColor("#718096"))
+    pdf.setFont("Helvetica", 9)
+    pdf.drawCentredString(
+        width / 2, 85,
+        "We look forward to seeing you."
+    )
 
     pdf.save()
     pdf_file.seek(0)
@@ -1190,10 +1615,6 @@ def admin_cancel_booking(booking_id):
     finally:
         conn.close()
 
-
-
-
-
 # ---------------- ADMIN MANAGE SEATS ----------------
 
 @app.route("/admin/seats")
@@ -1395,6 +1816,6 @@ def server_error(error):
 
 if __name__ == "__main__":
     create_table()
-    app.run(debug=False)
+    app.run(host="0.0.0.0", port=5000, debug=False)
 
 

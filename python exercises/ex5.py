@@ -1,4 +1,5 @@
-list=[4,8,6,10,12]
-squares=[x**2 for x in list]
-print(squares)
+numbers = [10, 20, 30]
 
+numbers.append(40)
+
+print(numbers)

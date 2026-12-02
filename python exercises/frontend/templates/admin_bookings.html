@@ -114,6 +114,7 @@
             background: #d9f7e9;
             padding: 6px 10px;
             border-radius: 15px;
+            display: inline-block;
         }
 
         .cancelled {
@@ -121,6 +122,19 @@
             background: #ffe0e0;
             padding: 6px 10px;
             border-radius: 15px;
+            display: inline-block;
+        }
+
+        /* Actions column spacing */
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .action-buttons form {
+            margin: 0;
         }
 
         .edit-btn {
@@ -129,16 +143,19 @@
             text-decoration: none;
             padding: 8px 12px;
             border-radius: 5px;
+            display: inline-block;
         }
 
         .cancel-btn {
             background: #dc3545;
             color: white;
             padding: 8px 12px;
+            border-radius: 5px;
         }
 
         .disabled {
             color: #888;
+            display: inline-block;
         }
     </style>
 </head>
@@ -163,16 +180,20 @@
     <div class="container">
 
         <form method="GET" action="/admin/bookings">
+
             <input type="text"
                    name="search_id"
                    placeholder="Search Reference ID"
                    value="{{ search_id }}">
 
             <button class="search-btn" type="submit">Search</button>
+
             <a class="reset" href="/admin/bookings">Reset</a>
+
         </form>
 
         <table>
+
             <tr>
                 <th>Reference ID</th>
                 <th>User</th>
@@ -188,7 +209,9 @@
             </tr>
 
             {% for booking in bookings %}
+
             <tr>
+
                 <td>{{ booking.booking_id }}</td>
                 <td>{{ booking.name }}</td>
                 <td>{{ booking.email }}</td>
@@ -208,31 +231,42 @@
                 </td>
 
                 <td>
-                    <a class="edit-btn"
-                       href="/admin/edit-booking/{{ booking.booking_id }}">
-                       Edit
-                    </a>
+                    <div class="action-buttons">
 
-                    {% if booking.status == 'Booked' %}
-                    <form method="POST"
-                          action="/admin/cancel-booking/{{ booking.booking_id }}"
-                          style="display:inline;"
-                          onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                        <a class="edit-btn"
+                           href="/admin/edit-booking/{{ booking.booking_id }}">
+                            Edit
+                        </a>
 
-                        <button class="cancel-btn" type="submit">
-                            Cancel
-                        </button>
-                    </form>
-                    {% else %}
-                        <span class="disabled">Cancelled</span>
-                    {% endif %}
+                        {% if booking.status == 'Booked' %}
+
+                        <form method="POST"
+                              action="/admin/cancel-booking/{{ booking.booking_id }}"
+                              onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+
+                            <button class="cancel-btn" type="submit">
+                                Cancel
+                            </button>
+
+                        </form>
+
+                        {% else %}
+
+                            <span class="disabled">Cancelled</span>
+
+                        {% endif %}
+
+                    </div>
                 </td>
+
             </tr>
 
             {% else %}
+
             <tr>
                 <td colspan="11">No bookings found.</td>
             </tr>
+
             {% endfor %}
 
         </table>

@@ -2,12 +2,16 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Booking Successful</title>
+    <title>Booking Details - Book My Seat</title>
 
     <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
         body {
-            font-family: Arial;
-            background: #eef3fa;
+            background: #edf2f8;
             margin: 0;
             padding: 30px 15px;
             color: #26364a;
@@ -18,7 +22,7 @@
             margin: auto;
             background: white;
             padding: 30px;
-            border-radius: 18px;
+            border-radius: 15px;
             box-shadow: 0 5px 20px #d5deea;
         }
 
@@ -28,37 +32,33 @@
         }
 
         .check {
-            font-size: 65px;
-        }
-
-        .reference {
-            background: #e8f7ee;
-            padding: 15px;
-            text-align: center;
-            border-radius: 10px;
-            margin: 20px 0;
+            font-size: 60px;
         }
 
         h3 {
-            color: #245b91;
+            color: #193b63;
             border-bottom: 2px solid #e5edf5;
             padding-bottom: 10px;
         }
 
         .details {
-            background: #f5f8fc;
+            background: #f3f7fc;
             padding: 15px;
             border-radius: 10px;
-            margin-bottom: 15px;
+            margin-bottom: 18px;
         }
 
         .details p {
-            margin: 12px 0;
+            margin: 13px 0;
         }
 
         .status {
-            color: #219653;
             font-weight: bold;
+            color: #219653;
+        }
+
+        .cancelled {
+            color: #c62828;
         }
 
         .buttons {
@@ -73,10 +73,14 @@
             min-width: 120px;
             text-align: center;
             padding: 13px;
-            background: #245b91;
+            background: #193b63;
             color: white;
             text-decoration: none;
             border-radius: 7px;
+        }
+
+        .buttons a:hover {
+            background: #102b49;
         }
     </style>
 </head>
@@ -87,14 +91,17 @@
 
     <div class="success">
         <div class="check">✔</div>
-        <h1>Booking Successful!</h1>
-        <p>Your workspace has been successfully booked.</p>
+
+        {% if show_success %}
+            <h1>Booking Successful!</h1>
+            <p>Your workspace has been successfully booked.</p>
+        {% else %}
+            <h1>Booking Details</h1>
+            <p>Here are your booking details.</p>
+        {% endif %}
     </div>
 
-    <div class="reference">
-        <b>Booking Reference ID</b>
-        <h2>#{{ booking.booking_id }}</h2>
-    </div>
+    <h3>Booking ID: #{{ booking.booking_id }}</h3>
 
     <h3>User Details</h3>
 
@@ -109,29 +116,33 @@
     <div class="details">
         <p><b>Workspace:</b> {{ booking.workspace_name }}</p>
         <p><b>Location:</b> {{ booking.location }}</p>
-        <p><b>Booking Date:</b> {{ booking.booking_date }}</p>
         <p><b>Seat Number:</b> {{ booking.seat_number }}</p>
-        <p><b>Booking Status:</b>
-            <span class="status">{{ booking.status }}</span>
+        <p><b>Booking Date:</b> {{ booking.booking_date }}</p>
+        <p><b>Booking Time:</b> {{ booking.time_slot }}</p>
+
+        <p>
+            <b>Booking Status:</b>
+
+            {% if booking.status == 'Booked' %}
+                <span class="status">Booked</span>
+            {% else %}
+                <span class="status cancelled">Cancelled</span>
+            {% endif %}
         </p>
     </div>
 
     <div class="buttons">
 
-    <a href="{{ url_for('display_seats',
-        workspace_id=booking.workspace_id) }}">
-        View Seats
-    </a>
+        <a href="{{ url_for('my_bookings') }}">
+            My Bookings
+        </a>
 
-    <a href="{{ url_for('my_bookings') }}">
-        My Bookings
-    </a>
+        <a href="{{ url_for('workspaces') }}">
+            Workspaces
+        </a>
 
-    <a href="{{ url_for('workspaces') }}">
-        Workspaces
-    </a>
+    </div>
 
-</div>
 </div>
 
 </body>

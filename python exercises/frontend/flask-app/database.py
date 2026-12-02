@@ -1,4 +1,3 @@
-
 import sqlite3
 
 def connect_db():
@@ -140,6 +139,3 @@ if __name__ == "__main__":
     update_user()
     delete_user()
     view_users()
-
-
-

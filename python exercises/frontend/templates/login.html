@@ -1,62 +1,447 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Login - Book My Seat</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Book My Seat | Login</title>
+
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Arial, sans-serif;
+        }
+
         body {
-            font-family: Arial;
-            background: #f2f4f8;
-            text-align: center;
-            padding: 50px;
+            min-height: 100vh;
+            background: #edf3fb;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 25px;
         }
+
         .container {
+            display: flex;
+            width: 100%;
+            max-width: 1150px;
+            min-height: 650px;
             background: white;
-            padding: 30px;
-            width: 320px;
-            margin: auto;
-            border-radius: 10px;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 15px 50px rgba(20, 50, 90, 0.15);
         }
-        input, button {
-            width: 90%;
-            padding: 12px;
-            margin: 10px;
+
+        /* LEFT SIDE */
+
+        .left {
+            width: 52%;
+            padding: 55px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            color: white;
+
+            background:
+                linear-gradient(
+                    rgba(9, 37, 70, 0.70),
+                    rgba(9, 37, 70, 0.80)
+                ),
+                url("https://images.unsplash.com/photo-1497366754035-f200968a6e72")
+                center/cover;
         }
-        button {
-            background: #1769aa;
+
+        .logo {
+            font-size: 27px;
+            font-weight: 700;
+            margin-bottom: 75px;
+        }
+
+        .logo span {
+            color: #62b5ff;
+        }
+
+        .left h1 {
+            font-size: 43px;
+            line-height: 1.25;
+            margin-bottom: 20px;
+        }
+
+        .left p {
+            font-size: 16px;
+            line-height: 1.8;
+            color: #e0ebf8;
+            max-width: 420px;
+        }
+
+        .features {
+            margin-top: 35px;
+        }
+
+        .feature {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            margin-bottom: 20px;
+            font-size: 15px;
+        }
+
+        .feature-icon {
+            width: 35px;
+            height: 35px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* RIGHT SIDE */
+
+        .right {
+            width: 48%;
+            padding: 55px 65px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .welcome-icon {
+            width: 65px;
+            height: 65px;
+            background: #e7f1ff;
+            color: #176bb5;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 30px;
+            margin-bottom: 22px;
+        }
+
+        .right h2 {
+            font-size: 32px;
+            color: #17365d;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #7b8797;
+            font-size: 14px;
+            margin-bottom: 35px;
+        }
+
+        .message {
+            color: #d93025;
+            background: #fff0ef;
+            padding: 11px;
+            border-radius: 7px;
+            margin-bottom: 18px;
+            font-size: 14px;
+        }
+
+        .form-group {
+            margin-bottom: 22px;
+        }
+
+        label {
+            display: block;
+            font-size: 14px;
+            font-weight: 600;
+            color: #34445a;
+            margin-bottom: 9px;
+        }
+
+        .input-box {
+            position: relative;
+        }
+
+        .input-box input {
+            width: 100%;
+            padding: 15px 45px 15px 15px;
+            border: 1px solid #d7e0eb;
+            border-radius: 9px;
+            background: #f8fafc;
+            font-size: 14px;
+            outline: none;
+            transition: 0.3s;
+        }
+
+        .input-box input:focus {
+            border-color: #176bb5;
+            background: white;
+            box-shadow: 0 0 0 3px rgba(23,107,181,0.10);
+        }
+
+        .input-icon {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #8090a5;
+        }
+
+        .show-password {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: #176bb5;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .login-btn {
+            width: 100%;
+            padding: 16px;
+            background: #176bb5;
             color: white;
             border: none;
+            border-radius: 9px;
+            font-size: 16px;
+            font-weight: 600;
             cursor: pointer;
+            transition: 0.3s;
+            margin-top: 8px;
+        }
+
+        .login-btn:hover {
+            background: #104d83;
+            transform: translateY(-2px);
+            box-shadow: 0 7px 18px rgba(23,107,181,0.2);
+        }
+
+        .register {
+            text-align: center;
+            margin-top: 28px;
+            font-size: 14px;
+            color: #7b8797;
+        }
+
+        .register a {
+            color: #176bb5;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .register a:hover {
+            text-decoration: underline;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 45px;
+            color: #a0aaba;
+            font-size: 12px;
+        }
+
+        /* MOBILE RESPONSIVE */
+
+        @media(max-width: 800px) {
+            .container {
+                flex-direction: column;
+            }
+
+            .left, .right {
+                width: 100%;
+            }
+
+            .left {
+                padding: 40px 30px;
+                min-height: 350px;
+            }
+
+            .logo {
+                margin-bottom: 35px;
+            }
+
+            .left h1 {
+                font-size: 32px;
+            }
+
+            .right {
+                padding: 45px 30px;
+            }
+        }
+
+        @media(max-width: 450px) {
+            body {
+                padding: 10px;
+            }
+
+            .right h2 {
+                font-size: 26px;
+            }
         }
     </style>
 </head>
+
 <body>
 
 <div class="container">
-    <h2>Book My Seat</h2>
-    <h3>Login</h3>
 
-    {% with messages = get_flashed_messages() %}
-        {% for message in messages %}
-            <p>{{ message }}</p>
-        {% endfor %}
-    {% endwith %}
+    <!-- LEFT SECTION -->
 
-    <form method="POST" action="{{ url_for('login') }}">
+    <div class="left">
 
-        <input type="email" name="email"
-               placeholder="Enter Email" required>
+        <div class="logo">
+            ▣ Book My <span>Seat</span>
+        </div>
 
-        <input type="password" name="password"
-               placeholder="Enter Password" required>
+        <h1>
+            Find Your Perfect
+            Workspace
+        </h1>
 
-        <button type="submit">Login</button>
+        <p>
+            Welcome to Book My Seat. Discover available
+            workspaces, choose your preferred seat and
+            manage your bookings with ease.
+        </p>
 
-    </form>
+        <div class="features">
 
-    <p>Don't have an account?
-        <a href="{{ url_for('register') }}">Register</a>
-    </p>
+            <div class="feature">
+                <div class="feature-icon">✓</div>
+                Easy Seat Booking
+            </div>
+
+            <div class="feature">
+                <div class="feature-icon">⌚</div>
+                Real-Time Availability
+            </div>
+
+            <div class="feature">
+                <div class="feature-icon">★</div>
+                Simple Booking Management
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- RIGHT SECTION -->
+
+    <div class="right">
+
+        <div class="welcome-icon">♙</div>
+
+        <h2>Welcome Back!</h2>
+
+        <p class="subtitle">
+            Login to your account to continue.
+        </p>
+
+        <!-- FLASH MESSAGES -->
+
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}
+                <div class="message">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endwith %}
+
+        <!-- LOGIN FORM -->
+
+        <form method="POST" action="{{ url_for('login') }}">
+
+            <div class="form-group">
+
+                <label>Email Address</label>
+
+                <div class="input-box">
+
+                    <input
+                        type="email"
+                        name="email"
+                        placeholder="Enter your email address"
+                        autocomplete="email"
+                        required>
+
+                    <span class="input-icon">✉</span>
+
+                </div>
+
+            </div>
+
+            <div class="form-group">
+
+                <label>Password</label>
+
+                <div class="input-box">
+
+                    <input
+                        type="password"
+                        name="password"
+                        id="password"
+                        placeholder="Enter your password"
+                        autocomplete="current-password"
+                        required>
+
+                    <button
+                        type="button"
+                        class="show-password"
+                        onclick="togglePassword()">
+                        Show
+                    </button>
+
+                </div>
+
+            </div>
+
+            <button type="submit" class="login-btn">
+                Login to Account →
+            </button>
+
+        </form>
+
+        <div class="register">
+            Don't have an account?
+            <a href="{{ url_for('register') }}">
+                Create Account
+            </a>
+        </div>
+
+        <div class="footer">
+            © 2026 Book My Seat. All rights reserved.
+        </div>
+
+    </div>
+
 </div>
+
+<script>
+
+    function togglePassword() {
+
+        let password = document.getElementById("password");
+
+        let button = document.querySelector(".show-password");
+
+        if (password.type === "password") {
+
+            password.type = "text";
+
+            button.innerText = "Hide";
+
+        } else {
+
+            password.type = "password";
+
+            button.innerText = "Show";
+
+        }
+
+    }
+
+</script>
 
 </body>
 </html>

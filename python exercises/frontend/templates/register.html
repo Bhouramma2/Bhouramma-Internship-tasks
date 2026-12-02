@@ -1,65 +1,538 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Register - Book My Seat</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEW DESIGN TEST</title>
+
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
         body {
-            font-family: Arial;
-            background: #f2f4f8;
-            text-align: center;
-            padding: 50px;
+            background: #f2f6fc;
+            color: #102b50;
         }
-        .container {
+
+        /* Navigation */
+
+        nav {
+            height: 85px;
             background: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 45px;
+            box-shadow: 0 2px 8px #dce4ef;
+        }
+
+        .logo {
+            font-size: 27px;
+            font-weight: bold;
+            color: #102d57;
+        }
+
+        nav a {
+            text-decoration: none;
+            color: #102d57;
+            margin-left: 25px;
+            font-weight: 500;
+        }
+
+        .login-btn {
+            border: 2px solid #0863c9;
+            padding: 12px 20px;
+            border-radius: 15px;
+            color: #0863c9;
+        }
+
+        /* Main Layout */
+
+        .main-container {
+            display: flex;
+            min-height: calc(100vh - 85px);
+        }
+
+        /* Left Section */
+
+        .left-section {
+            width: 50%;
+            padding: 100px 55px;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+
+            background:
+                linear-gradient(rgba(8, 39, 79, 0.88),
+                                rgba(8, 39, 79, 0.75)),
+                url("{{ url_for('static', filename='office.jpg') }}")
+                center/cover;
+        }
+
+        .left-section h1 {
+            font-size: 65px;
+            margin-bottom: 35px;
+        }
+
+        .left-section h2 {
+            font-size: 38px;
+            line-height: 1.5;
+        }
+
+        .left-section h2 span {
+            color: #65bdff;
+        }
+
+        .left-section p {
+            font-size: 21px;
+            line-height: 1.5;
+            margin-top: 35px;
+        }
+
+        .features {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 80px;
+            gap: 15px;
+        }
+
+        .features div {
+            text-align: center;
+            font-size: 15px;
+        }
+
+        .features span {
+            display: block;
+            font-size: 32px;
+            margin-bottom: 12px;
+        }
+
+        /* Right Section */
+
+        .right-section {
+            width: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
             padding: 30px;
-            width: 320px;
-            margin: auto;
+        }
+
+        .register-card {
+            width: 100%;
+            max-width: 700px;
+            background: white;
+            padding: 35px 40px;
+            border-radius: 22px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.10);
+        }
+
+        .register-card h1 {
+            font-size: 34px;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #566780;
+            margin-bottom: 30px;
+        }
+
+        .form-group {
+            margin-bottom: 19px;
+        }
+
+        .form-group label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 14px;
+            border: 1px solid #cbd5e1;
             border-radius: 10px;
+            font-size: 15px;
+            outline: none;
         }
-        input, button {
-            width: 90%;
-            padding: 12px;
-            margin: 10px;
+
+        .form-group input:focus {
+            border-color: #0863c9;
+            box-shadow: 0 0 5px #b7d9ff;
         }
-        button {
-            background: #1769aa;
+
+        .password-box {
+            display: flex;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .password-box input {
+            border: none;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .password-box button {
+            background: white;
+            border: none;
+            padding: 0 14px;
+            cursor: pointer;
+            font-size: 19px;
+        }
+
+        .strength {
+            height: 6px;
+            background: #e2e8f0;
+            margin-top: 8px;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #strengthBar {
+            height: 100%;
+            width: 0;
+            transition: 0.3s;
+        }
+
+        #strengthText {
+            font-size: 12px;
+            margin-top: 5px;
+            color: #64748b;
+        }
+
+        .terms {
+            margin: 20px 0;
+            font-size: 14px;
+        }
+
+        .terms input {
+            margin-right: 8px;
+        }
+
+        .terms a {
+            color: #0863c9;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 16px;
+            background: #0863c9;
             color: white;
             border: none;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: bold;
             cursor: pointer;
+        }
+
+        .submit-btn:hover {
+            background: #064c9b;
+        }
+
+        .login-link {
+            text-align: center;
+            margin-top: 25px;
+        }
+
+        .login-link a {
+            color: #0863c9;
+            font-weight: bold;
+        }
+
+        .flash-message {
+            background: #fff0f0;
+            color: #bd2424;
+            padding: 12px;
+            margin-bottom: 18px;
+            border-radius: 8px;
+        }
+
+        @media(max-width: 900px) {
+            .main-container {
+                flex-direction: column;
+            }
+
+            .left-section,
+            .right-section {
+                width: 100%;
+            }
+
+            .left-section {
+                padding: 50px 30px;
+            }
+
+            .left-section h1 {
+                font-size: 42px;
+            }
+
+            .features {
+                margin-top: 35px;
+            }
+
+            nav {
+                padding: 15px;
+            }
+
+            nav a {
+                margin-left: 8px;
+                font-size: 13px;
+            }
         }
     </style>
 </head>
+
 <body>
 
-<div class="container">
-    <h2>Book My Seat</h2>
-    <h3>Create Account</h3>
+<!-- Navigation -->
 
-    {% with messages = get_flashed_messages() %}
-        {% for message in messages %}
-            <p>{{ message }}</p>
-        {% endfor %}
-    {% endwith %}
+<nav>
+    <div class="logo">📅 Book My Seat</div>
 
-    <form method="POST" action="{{ url_for('register') }}">
+    <div>
+        <a href="/">Home</a>
+        <a href="/workspaces">Workspaces</a>
+        <a href="#about">About</a>
+    </div>
 
-        <input type="text" name="name"
-               placeholder="Enter Name" required>
+    <div>
+        Already have an account?
+        <a href="/login" class="login-btn">Login →</a>
+    </div>
+</nav>
 
-        <input type="email" name="email"
-               placeholder="Enter Email" required>
 
-        <input type="password" name="password"
-               placeholder="Enter Password" required>
+<div class="main-container">
 
-        <button type="submit">Register</button>
+    <!-- Left Section -->
 
-    </form>
+    <section class="left-section" id="about">
 
-    <p>Already have an account?
-        <a href="{{ url_for('login') }}">Login</a>
-    </p>
+        <h1>Book My Seat</h1>
+
+        <h2>
+            Find your space.<br>
+            <span>Focus on your work.</span>
+        </h2>
+
+        <p>
+            Create your account and discover
+            a better workspace booking experience.
+        </p>
+
+        <div class="features">
+            <div>
+                <span>📅</span>
+                Easy Booking
+            </div>
+
+            <div>
+                <span>🛡️</span>
+                Secure Access
+            </div>
+
+            <div>
+                <span>⚡</span>
+                Instant Confirmation
+            </div>
+        </div>
+
+    </section>
+
+
+    <!-- Registration Form -->
+
+    <section class="right-section">
+
+        <div class="register-card">
+
+            <h1>👤 Create Account</h1>
+
+            <p class="subtitle">
+                Get started with your workspace booking account.
+            </p>
+
+            {% with messages = get_flashed_messages() %}
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="flash-message">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form action="/register" method="POST">
+
+                <div class="form-group">
+                    <label>Full Name</label>
+                    <input type="text"
+                           name="name"
+                           placeholder="Enter your full name"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label>Email Address</label>
+                    <input type="email"
+                           name="email"
+                           placeholder="Enter your email address"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label>Phone Number</label>
+                    <input type="tel"
+                           name="phone"
+                           placeholder="Enter your 10-digit mobile number"
+                           pattern="[0-9]{10}"
+                           maxlength="10"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label>Password</label>
+
+                    <div class="password-box">
+                        <input type="password"
+                               name="password"
+                               id="password"
+                               placeholder="Create a strong password"
+                               minlength="6"
+                               required>
+
+                        <button type="button"
+                                onclick="togglePassword('password', this)">
+                            👁
+                        </button>
+                    </div>
+
+                    <div class="strength">
+                        <div id="strengthBar"></div>
+                    </div>
+
+                    <p id="strengthText">
+                        Password strength
+                    </p>
+                </div>
+
+                <div class="form-group">
+                    <label>Confirm Password</label>
+
+                    <div class="password-box">
+                        <input type="password"
+                               name="confirm_password"
+                               id="confirm_password"
+                               placeholder="Re-enter your password"
+                               required>
+
+                        <button type="button"
+                                onclick="togglePassword('confirm_password', this)">
+                            👁
+                        </button>
+                    </div>
+                </div>
+
+                <div class="terms">
+                    <input type="checkbox"
+                           name="terms"
+                           required>
+
+                    I agree to the
+                    <a href="#">Terms and Conditions</a>
+                </div>
+
+                <button type="submit" class="submit-btn">
+                    👤 Create Account
+                </button>
+
+            </form>
+
+            <div class="login-link">
+                Already have an account?
+                <a href="/login">Login</a>
+            </div>
+
+        </div>
+
+    </section>
+
 </div>
+
+
+<script>
+
+// Show and hide password
+
+function togglePassword(id, button) {
+
+    const field = document.getElementById(id);
+
+    if (field.type === "password") {
+        field.type = "text";
+        button.innerText = "🙈";
+    } else {
+        field.type = "password";
+        button.innerText = "👁";
+    }
+}
+
+
+// Password strength
+
+document.getElementById("password").addEventListener("input", function() {
+
+    const password = this.value;
+    const bar = document.getElementById("strengthBar");
+    const text = document.getElementById("strengthText");
+
+    let score = 0;
+
+    if (password.length >= 6) score++;
+    if (/[A-Z]/.test(password)) score++;
+    if (/[0-9]/.test(password)) score++;
+    if (/[^A-Za-z0-9]/.test(password)) score++;
+
+    const levels = [
+        { width: "0%", label: "Password strength" },
+        { width: "25%", label: "Weak" },
+        { width: "50%", label: "Medium" },
+        { width: "75%", label: "Good" },
+        { width: "100%", label: "Strong" }
+    ];
+
+    bar.style.width = levels[score].width;
+    text.innerText = levels[score].label;
+
+    bar.style.background =
+        score <= 1 ? "#ef4444" :
+        score === 2 ? "#f59e0b" :
+        score === 3 ? "#3b82f6" : "#16a34a";
+
+});
+
+
+// Confirm password validation
+
+document.querySelector("form").addEventListener("submit", function(event) {
+
+    const password = document.getElementById("password").value;
+    const confirmPassword = document.getElementById("confirm_password").value;
+
+    if (password !== confirmPassword) {
+        event.preventDefault();
+        alert("Passwords do not match!");
+    }
+
+});
+
+</script>
 
 </body>
 </html>

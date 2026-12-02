@@ -2,119 +2,168 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Admin Manage Seats</title>
+    <title>Manage Seats</title>
+    <style>
+        * { box-sizing: border-box; font-family: Arial; }
+        body { margin: 0; background: #edf2fa; color: #243750; }
+        .sidebar {
+            width: 220px; height: 100vh; position: fixed;
+            background: #123456; color: white; padding: 20px;
+        }
+        .sidebar a {
+            display: block; color: white; padding: 14px;
+            text-decoration: none; border-radius: 6px;
+        }
+        .sidebar a:hover, .active { background: #2878c8; }
+        .main { margin-left: 220px; padding: 25px; }
+        .top, .card, .form, .table-box {
+            background: white; padding: 20px;
+            border-radius: 10px; margin-bottom: 20px;
+        }
+        .cards { display: grid; grid-template-columns: repeat(4,1fr); gap: 15px; }
+        .card h2 { color: #176bb5; }
+        input, select, button {
+            padding: 10px; margin: 5px; border-radius: 5px;
+        }
+        input, select { border: 1px solid #ccd6e2; }
+        button { background: #176bb5; color: white; border: none; cursor: pointer; }
+        .delete { background: #dc3545; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #174875; color: white; }
+        th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
+        .available, .male { color: green; }
+        .booked { color: red; }
+        .female { color: #d63384; }
+        .message { color: green; }
+        @media(max-width: 800px) {
+            .sidebar { width: 150px; }
+            .main { margin-left: 150px; }
+            .cards { grid-template-columns: repeat(2,1fr); }
+        }
+    </style>
 </head>
 <body>
 
-<h1>Admin - Manage Seats</h1>
+<div class="sidebar">
+    <h2>Book My Seat</h2>
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/workspaces">Workspaces</a>
+    <a href="/admin/seats" class="active">Manage Seats</a>
+    <a href="#add-seat">Add Seat</a>
+    <a href="/logout">Logout</a>
+</div>
 
-<h2>Add New Seat</h2>
+<div class="main">
+    <div class="top">
+        <h2>Seat Management</h2>
+        <p>Manage and monitor workspace seats</p>
+    </div>
 
-<form action="/admin/seats/add" method="POST">
-
-    <label>Seat Number:</label>
-    <input type="text" name="seat_number" required>
-
-    <br><br>
-
-    <label>Select Workspace:</label>
-    <select name="workspace_id" required>
-        {% for workspace in workspaces %}
-        <option value="{{ workspace.id }}">
-            {{ workspace.workspace_name }}
-        </option>
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <p class="message">{{ message }}</p>
         {% endfor %}
-    </select>
+    {% endwith %}
 
-    <br><br>
-
-    <label>Select Section:</label>
-    <select name="gender_section" required>
-        <option value="Male">Male</option>
-        <option value="Female">Female</option>
-    </select>
-
-    <br><br>
-
-    <button type="submit">Add Seat</button>
-</form>
-
-<hr>
-
-<h2>All Seats</h2>
-
-<table border="1" cellpadding="10">
-    <tr>
-        <th>Seat ID</th>
-        <th>Seat Number</th>
-        <th>Workspace</th>
-        <th>Section</th>
-        <th>Status</th>
-        <th>Update Seat</th>
-        <th>Deactivate Seat</th>
-    </tr>
-
+    {% set stats = namespace(available=0, booked=0) %}
     {% for seat in seats %}
-    <tr>
-        <td>{{ seat.id }}</td>
-        <td>{{ seat.seat_number }}</td>
-        <td>{{ seat.workspace_name }}</td>
-        <td>{{ seat.gender_section }}</td>
-        <td>{{ seat.status }}</td>
-
-        <td>
-            {% if seat.status != 'Booked' and seat.status != 'Inactive' %}
-            <form action="/admin/seats/update/{{ seat.id }}" method="POST">
-
-                <input type="text" name="seat_number"
-                       value="{{ seat.seat_number }}" required>
-
-                <select name="workspace_id" required>
-    <option value="">-- Select Training Room --</option>
-
-    {% for workspace in workspaces %}
-    <option value="{{ workspace.id }}">
-        {{ workspace.workspace_name }} - {{ workspace.location }} (ID: {{ workspace.id }})
-    </option>
+        {% if seat.status == 'Available' %}
+            {% set stats.available = stats.available + 1 %}
+        {% elif seat.status == 'Booked' %}
+            {% set stats.booked = stats.booked + 1 %}
+        {% endif %}
     {% endfor %}
-</select>
 
-                <select name="gender_section" required>
-                    <option value="Male"
-                        {% if seat.gender_section == 'Male' %}selected{% endif %}>
-                        Male
-                    </option>
-                    <option value="Female"
-                        {% if seat.gender_section == 'Female' %}selected{% endif %}>
-                        Female
-                    </option>
-                </select>
+    <div class="cards">
+        <div class="card"><h2>{{ seats|length }}</h2>Total Seats</div>
+        <div class="card"><h2>{{ stats.available }}</h2>Available</div>
+        <div class="card"><h2>{{ stats.booked }}</h2>Booked</div>
+        <div class="card"><h2>{{ workspaces|length }}</h2>Workspaces</div>
+    </div>
 
-                <button type="submit">Update</button>
-            </form>
-            {% else %}
-                Not available
-            {% endif %}
-        </td>
+    <div class="form" id="add-seat">
+        <h3>Add New Seat</h3>
+        <form action="/admin/seats/add" method="POST">
+            <input name="seat_number" placeholder="Seat Number" required>
+            <select name="workspace_id" required>
+                <option value="">Select Workspace</option>
+                {% for workspace in workspaces %}
+                    <option value="{{ workspace.id }}">{{ workspace.workspace_name }}</option>
+                {% endfor %}
+            </select>
+            <select name="gender_section">
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+            </select>
+            <button type="submit">Add Seat</button>
+        </form>
+    </div>
 
-        <td>
-            {% if seat.status != 'Booked' and seat.status != 'Inactive' %}
-            <form action="/admin/seats/deactivate/{{ seat.id }}" method="POST">
-                <button type="submit"
-                    onclick="return confirm('Deactivate this seat?')">
-                    Deactivate
-                </button>
-            </form>
-            {% else %}
-                Not available
-            {% endif %}
-        </td>
-    </tr>
-    {% endfor %}
-</table>
+    <div class="table-box">
+        <h3>All Seats</h3>
+        <input id="search" placeholder="Search seats..." onkeyup="searchSeats()">
 
-<br>
-<a href="/admin">Back to Admin Dashboard</a>
+        <div style="overflow-x:auto">
+        <table id="seatTable">
+            <tr>
+                <th>ID</th><th>Seat</th><th>Workspace</th>
+                <th>Section</th><th>Status</th><th>Actions</th>
+            </tr>
+
+            {% for seat in seats %}
+            <tr>
+                <td>{{ seat.id }}</td>
+                <td>{{ seat.seat_number }}</td>
+                <td>{{ seat.workspace_name }}</td>
+                <td class="{% if seat.gender_section == 'Male' %}male{% else %}female{% endif %}">
+                    {{ seat.gender_section }}
+                </td>
+                <td class="{% if seat.status == 'Available' %}available{% elif seat.status == 'Booked' %}booked{% endif %}">
+                    {{ seat.status }}
+                </td>
+                <td>
+                    {% if seat.status != 'Booked' and seat.status != 'Inactive' %}
+                    <form action="/admin/seats/update/{{ seat.id }}" method="POST">
+                        <input name="seat_number" value="{{ seat.seat_number }}" required>
+                        <select name="workspace_id">
+                            {% for workspace in workspaces %}
+                            <option value="{{ workspace.id }}"
+                                {% if workspace.id == seat.workspace_id %}selected{% endif %}>
+                                {{ workspace.workspace_name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <select name="gender_section">
+                            <option value="Male" {% if seat.gender_section == 'Male' %}selected{% endif %}>Male</option>
+                            <option value="Female" {% if seat.gender_section == 'Female' %}selected{% endif %}>Female</option>
+                        </select>
+                        <button>Update</button>
+                    </form>
+
+                    <form action="/admin/seats/deactivate/{{ seat.id }}" method="POST"
+                          onsubmit="return confirm('Deactivate this seat?')">
+                        <button class="delete">Deactivate</button>
+                    </form>
+                    {% else %}
+                        Not Available
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+        </div>
+    </div>
+</div>
+
+<script>
+function searchSeats() {
+    let value = document.getElementById("search").value.toLowerCase();
+    document.querySelectorAll("#seatTable tr").forEach((row, i) => {
+        if (i > 0) row.style.display =
+            row.innerText.toLowerCase().includes(value) ? "" : "none";
+    });
+}
+</script>
 
 </body>
 </html>

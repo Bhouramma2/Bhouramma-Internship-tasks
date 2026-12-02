@@ -1,77 +1,299 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Bookings</title>
+
     <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
         body {
-            font-family: Arial;
-            background: #f2f4f8;
-            padding: 20px;
+            margin: 0;
+            padding: 30px;
+            background: #edf2f8;
+            color: #243750;
         }
-        .booking {
+
+        .container {
+            max-width: 1250px;
+            margin: auto;
             background: white;
-            padding: 20px;
-            margin: 15px 0;
-            border-radius: 10px;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
         }
-        button {
-            padding: 10px 18px;
-            background: #dc3545;
+
+        h1 {
+            text-align: center;
+            color: #193b63;
+            margin-bottom: 25px;
+            font-size: 32px;
+        }
+
+        .message {
+            text-align: center;
+            color: green;
+            margin-bottom: 20px;
+            font-size: 16px;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 1050px;
+        }
+
+        th {
+            background: #193b63;
             color: white;
+            padding: 16px 12px;
+            font-size: 15px;
+        }
+
+        td {
+            padding: 16px 12px;
+            text-align: center;
+            border-bottom: 1px solid #e1e7ef;
+            font-size: 14px;
+        }
+
+        tbody tr:nth-child(even) {
+            background: #f3f7fc;
+        }
+
+        tbody tr:hover {
+            background: #e8f0fa;
+        }
+
+        .booked {
+            display: inline-block;
+            background: #ddf5e5;
+            color: #16803b;
+            padding: 7px 13px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+
+        .cancelled {
+            display: inline-block;
+            background: #fce1e1;
+            color: #c62828;
+            padding: 7px 13px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+
+        .action-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .view-btn {
+            background: #2563eb;
+            color: white;
+            padding: 9px 12px;
+            text-decoration: none;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+
+        .view-btn:hover {
+            background: #1749b5;
+        }
+
+        .action-buttons form {
+            margin: 0;
+        }
+
+        .action-buttons button {
             border: none;
             cursor: pointer;
+            font-size: 13px;
+        }
+
+    /* CHECK IN BUTTON - GREEN */
+        .checkin-btn {
+            background: #16a34a;
+            color: white;
+            padding: 9px 12px;
+            border-radius: 6px;
+        }
+
+        .checkin-btn:hover {
+            background: #15803d;
+        }
+
+    /* CHECK OUT BUTTON - ORANGE */
+        .checkout-btn {
+            background: #ea580c;
+            color: white;
+            padding: 9px 12px;
+            border-radius: 6px;
+        }
+
+        .checkout-btn:hover {
+            background: #c2410c;
+        }
+
+        .pdf-btn {
+            background: #193b63;
+            color: white;
+            padding: 9px 12px;
+            text-decoration: none;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+
+        .pdf-btn:hover {
+            background: #102b49;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 30px;
+            color: gray;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 25px;
+            background: #193b63;
+            color: white;
+            padding: 11px 20px;
+            text-decoration: none;
+            border-radius: 6px;
+        }
+
+        .back-link:hover {
+            background: #102b49;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 12px;
+            }
+
+            .container {
+                padding: 15px;
+            }
+
+            h1 {
+                font-size: 25px;
+            }
         }
     </style>
 </head>
+
 <body>
 
-<h2>My Bookings</h2>
+<div class="container">
 
-{% with messages = get_flashed_messages() %}
-    {% for message in messages %}
-        <p>{{ message }}</p>
-    {% endfor %}
-{% endwith %}
+    <h1>My Bookings</h1>
 
-{% for booking in bookings %}
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <p class="message">{{ message }}</p>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
 
-<div class="booking">
+    {% if bookings %}
 
-    <h3>{{ booking['workspace_name'] }}</h3>
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Reference ID</th>
+                    <th>Workspace</th>
+                    <th>Location</th>
+                    <th>Seat Number</th>
+                    <th>Booking Date</th>
+                    <th>Time Slot</th>
+                    <th>Check-in Time</th>
+                    <th>Check-out Time</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
 
-    <p>Location: {{ booking['location'] }}</p>
+            <tbody>
+                {% for booking in bookings %}
+                <tr>
 
-    <p>Seat Number: {{ booking['seat_number'] }}</p>
+                    <td>{{ booking.booking_id }}</td>
+                    <td>{{ booking.workspace_name }}</td>
+                    <td>{{ booking.location }}</td>
+                    <td>{{ booking.seat_number }}</td>
+                    <td>{{ booking.booking_date }}</td>
+                    <td>{{ booking.time_slot }}</td>
+                    <td>{{ booking.check_in_time or 'Not Checked In' }}</td>
+                    <td>{{ booking.check_out_time or 'Not Checked Out' }}</td>
 
-    <p>Booking ID: {{ booking['booking_id'] }}</p>
+                    <td>
+                        {% if booking.status == 'Booked' %}
+                            <span class="booked">Booked</span>
+                        {% else %}
+                            <span class="cancelled">Cancelled</span>
+                        {% endif %}
+                    </td>
 
-    <p>Booking Date: {{ booking['booking_date'] }}</p>
+                    <td>
+                        <div class="action-buttons">
 
-    <p>Status: {{ booking['status'] }}</p>
+                            <a href="{{ url_for('view_booking', booking_id=booking.booking_id) }}"
+                               class="view-btn">
+                                View Seat
+                            </a>
 
-    {% if booking['status'] == 'Booked' %}
+                            <!-- CHECK IN BUTTON -->
+                            {% if booking.status == 'Booked' and not booking.check_in_time %}
+                                <form action="{{ url_for('check_in', booking_id=booking.booking_id) }}" method="POST">
+                                    <button type="submit" class="checkin-btn">Check In</button>                                </form>
+                            {% endif %}
 
-        <form method="POST"
-              action="{{ url_for('cancel_booking',
-                                 booking_id=booking['booking_id']) }}">
+                            <!--CHECK OUT BUTTON-->
+                            {% if booking.status == 'Booked' and booking.check_in_time and not booking.check_out_time %}
+                                <form action="{{ url_for('check_out', booking_id=booking.booking_id) }}" method="POST">
+                                    <button type="submit" class="checkout-btn">Check Out</button>
+                                </form>
+                            {% endif %}
 
-            <button type="submit">Cancel Booking</button>
+                            <a href="{{ url_for('download_booking_pdf', booking_id=booking.booking_id) }}"
+                               class="pdf-btn">
+                                Download PDF
+                            </a>
 
-        </form>
+                        </div>
+                    </td>
+
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% else %}
+
+        <p class="empty">You have not made any bookings yet.</p>
 
     {% endif %}
 
+    <a href="{{ url_for('workspaces') }}" class="back-link">
+        Back to Workspaces
+    </a>
+
 </div>
-
-{% else %}
-
-<p>You have not made any bookings yet.</p>
-
-{% endfor %}
-
-<br>
-
-<a href="{{ url_for('workspaces') }}">Back to Workspaces</a>
 
 </body>
 </html>

@@ -3,5 +3,9 @@ a=1
 fact=1
 while a<=n:
     fact = fact*a
-    print(fact)
-    a +=1
+    a +=1 
+print("factorial:", fact)
+
+
+
+

@@ -221,7 +221,7 @@ class BookMySeatTests(unittest.TestCase):
 
 
 
-            # TEST 10: Normal user should not access admin page
+# TEST 10: Normal user should not access admin page
     def test_normal_user_cannot_access_admin(self):
 
         self.client.post("/register", data={
