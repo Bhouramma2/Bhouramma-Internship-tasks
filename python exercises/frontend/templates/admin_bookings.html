@@ -1,8 +1,10 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Admin Bookings</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Bookings | Book My Seat</title>
 
     <style>
         * {
@@ -45,10 +47,10 @@
 
         .main {
             margin-left: 230px;
-            padding: 35px;
+            padding: 30px;
         }
 
-        .main h1 {
+        h1 {
             margin-bottom: 8px;
         }
 
@@ -57,28 +59,80 @@
             margin-bottom: 25px;
         }
 
+        /* Summary Cards */
+
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 18px;
+            margin-bottom: 25px;
+        }
+
+        .summary-card {
+            background: white;
+            padding: 22px;
+            border-radius: 10px;
+            box-shadow: 0 3px 12px #dce3ee;
+            border-left: 4px solid #2865c7;
+        }
+
+        .summary-card h3 {
+            color: #718096;
+            font-size: 14px;
+            margin: 0 0 12px;
+        }
+
+        .summary-card h2 {
+            font-size: 28px;
+            margin: 0;
+        }
+
+        .active-card {
+            border-left-color: #16a36a;
+        }
+
+        .cancel-card {
+            border-left-color: #dc3545;
+        }
+
+        .completed-card {
+            border-left-color: #8b5cf6;
+        }
+
+        /* Main Container */
+
         .container {
             background: white;
             padding: 25px;
             border-radius: 12px;
             box-shadow: 0 3px 12px #dce3ee;
-            overflow-x: auto;
+            margin-bottom: 25px;
         }
 
-        input {
+        /* Search and Export */
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .search-input {
             padding: 12px;
-            width: 280px;
+            width: 240px;
             border: 1px solid #ccd5e2;
             border-radius: 6px;
         }
 
-        button, .reset {
-            padding: 12px 18px;
+        button, .btn {
+            padding: 12px 17px;
             border: none;
             border-radius: 6px;
             cursor: pointer;
             text-decoration: none;
             display: inline-block;
+            font-size: 14px;
         }
 
         .search-btn {
@@ -86,14 +140,74 @@
             color: white;
         }
 
-        .reset {
-            background: #e8edf5;
+        .toolbar .reset {
+            background-color: #dc3545 !important;
+            color: #ffffff !important;
+            border: 1px solid #dc3545 !important;
+            padding: 12px 17px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+
+        .toolbar .reset:hover {
+            background-color: #bb2d3b !important;
+            color: #ffffff !important;
+        }
+
+        .export-btn {
+            background: #16834a;
+            color: white;
+            margin-left: auto;
+        }
+
+        /* Filters */
+
+        .filters {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-top: 20px;
+        }
+
+        .filters input,
+        .filters select {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #ccd5e2;
+            border-radius: 6px;
+            background: white;
             color: #26334a;
+        }
+
+        .filter-label {
+            font-size: 12px;
+            color: #718096;
+            margin-bottom: 6px;
+            display: block;
+        }
+
+        .filter-btn {
+            background: #14213d;
+            color: white;
+            margin-top: 10px;
+        }
+
+        /* Table */
+
+        .table-wrapper {
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            direction: ltr;
         }
 
         table {
             width: 100%;
-            min-width: 1200px;
+            min-width: 1450px;
             border-collapse: collapse;
             margin-top: 25px;
         }
@@ -102,11 +216,13 @@
             padding: 14px 12px;
             text-align: left;
             border-bottom: 1px solid #e3e9f2;
+            font-size: 13px;
         }
 
         th {
             background: #edf2fa;
             color: #263d63;
+            white-space: nowrap;
         }
 
         .booked {
@@ -125,18 +241,6 @@
             display: inline-block;
         }
 
-        /* Actions column spacing */
-        .action-buttons {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 10px;
-        }
-
-        .action-buttons form {
-            margin: 0;
-        }
-
         .edit-btn {
             background: #2865c7;
             color: white;
@@ -153,10 +257,323 @@
             border-radius: 5px;
         }
 
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 9px;
+        }
+
+        .action-buttons form {
+            margin: 0;
+        }
+
         .disabled {
             color: #888;
-            display: inline-block;
         }
+
+        .time-value {
+            color: #52627a;
+            white-space: nowrap;
+        }
+
+        /* Pagination */
+
+        .pagination {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 22px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .pagination a,
+        .pagination span {
+            padding: 8px 12px;
+            border-radius: 5px;
+            text-decoration: none;
+            margin-left: 4px;
+            color: #2865c7;
+            background: #edf2fa;
+        }
+
+        .pagination .current {
+            background: #2865c7;
+            color: white;
+        }
+
+        .pagination .disabled-page {
+            color: #999;
+            background: #f1f3f6;
+        }
+
+        /* Analytics */
+
+        .analytics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .analytics-card {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px #dce3ee;
+        }
+
+        .analytics-card h3 {
+            margin-top: 0;
+            color: #263d63;
+        }
+
+        .analytics-row {
+            margin: 22px 0;
+        }
+
+        .analytics-info {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .bar-bg {
+            height: 10px;
+            background: #edf2fa;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .bar {
+            height: 100%;
+            background: #2865c7;
+            border-radius: 10px;
+        }
+
+        .empty {
+            color: #718096;
+            text-align: center;
+            padding: 25px;
+        }
+
+        @media (max-width: 1100px) {
+            .summary-cards {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .filters {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 700px) {
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+            }
+
+            .main {
+                margin-left: 0;
+                padding: 18px;
+            }
+
+            .summary-cards,
+            .filters,
+            .analytics-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .export-btn {
+                margin-left: 0;
+            }
+            }
+
+            /* Workspace Booking Overview Chart */
+
+            .analytics-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 20px;
+                align-items: stretch;
+            }
+
+            .analytics-card {
+                min-width: 0;
+                min-height: 280px;
+            }
+
+            .workspace-chart {
+                min-height: 210px;
+                display: flex;
+                align-items: flex-end;
+                justify-content: flex-start;
+                gap: 12px;
+                padding: 15px 8px 0;
+                overflow-x: auto;
+                border-bottom: 1px solid #dce3ed;
+            }
+
+            .chart-column {
+                flex: 0 0 90px;
+                min-width: 90px;
+                height: 190px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 6px;
+            }
+
+            .chart-value {
+                font-size: 13px;
+                color: #172b4d;
+            }
+
+            .chart-bar-area {
+                width: 100%;
+                height: 125px;
+                display: flex;
+                align-items: flex-end;
+            }
+
+            .chart-bar {
+                width: 75%;
+                margin: 0 auto;
+                min-height: 3px;
+                border-radius: 5px 5px 0 0;
+                background: #2865c7;
+            }
+
+            /* Different colours for each workspace */
+            .chart-column:nth-child(1) .chart-bar {
+                background: #2878d0;
+            }
+
+            .chart-column:nth-child(2) .chart-bar {
+                background: #20ad72;
+            }
+
+            .chart-column:nth-child(3) .chart-bar {
+                background: #8957d5;
+            }
+
+            .chart-column:nth-child(4) .chart-bar {
+                background: #f29b38;
+            }
+
+            .chart-column:nth-child(5) .chart-bar {
+                background: #16a6a1;
+            }
+
+            .chart-column:nth-child(6) .chart-bar {
+                background: #e45b91;
+            }
+
+            .chart-column:nth-child(7) .chart-bar {
+                background: #5265c7;
+            }
+
+            .chart-column:nth-child(8) .chart-bar {
+                background: #c18b24;
+            }
+
+            .chart-label {
+                width: 100%;
+                min-height: 36px;
+                font-size: 11px;
+                line-height: 1.4;
+                text-align: center;
+                color: #26364d;
+                white-space: normal;
+                overflow-wrap: break-word;
+                word-break: normal;
+            }
+
+
+            /* Booking Status Donut Chart */
+
+            .status-chart-container {
+                min-height: 210px;
+                display: flex;
+                align-items: center;
+                justify-content: space-evenly;
+                gap: 20px;
+                flex-wrap: wrap;
+            }
+
+            .donut-chart {
+                width: 150px;
+                height: 150px;
+                min-width: 150px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                position: relative;
+            }
+
+            .donut-center {
+                width: 95px;
+                height: 95px;
+                border-radius: 50%;
+                background: white;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .donut-center strong {
+                font-size: 23px;
+                color: #172b4d;
+            }
+
+            .donut-center span {
+                font-size: 13px;
+                color: #64748b;
+            }
+
+            .chart-legend {
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+            }
+
+            .chart-legend div {
+                display: grid;
+                grid-template-columns: 12px 90px auto;
+                align-items: center;
+                gap: 8px;
+                font-size: 13px;
+            }
+
+            .legend-dot {
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+            }
+
+            .booked-dot {
+                background: #20ad72;
+            }
+
+            .cancelled-dot {
+                background: #ef4444;
+            }
+
+            .completed-dot {
+                background: #7040dc;
+            }
+
+            @media (max-width: 900px) {
+                .analytics-grid {
+                    grid-template-columns: 1fr;
+                }
+            }
+
     </style>
 </head>
 
@@ -177,103 +594,357 @@
     <h1>All Bookings</h1>
     <p class="subtitle">View and manage all workspace bookings</p>
 
+    <!-- Summary Cards -->
+
+    <div class="summary-cards">
+
+        <div class="summary-card">
+            <h3>Total Bookings</h3>
+            <h2>{{ summary.total_bookings or 0 }}</h2>
+        </div>
+
+        <div class="summary-card active-card">
+            <h3>Active Bookings</h3>
+            <h2>{{ summary.active_bookings or 0 }}</h2>
+        </div>
+
+        <div class="summary-card cancel-card">
+            <h3>Cancelled Bookings</h3>
+            <h2>{{ summary.cancelled_bookings or 0 }}</h2>
+        </div>
+
+        <div class="summary-card completed-card">
+            <h3>Completed Bookings</h3>
+            <h2>{{ summary.completed_bookings or 0 }}</h2>
+        </div>
+
+    </div>
+
+    <!-- Booking History -->
+
     <div class="container">
 
-        <form method="GET" action="/admin/bookings">
+        <!-- Search and Export -->
 
-            <input type="text"
-                   name="search_id"
-                   placeholder="Search Reference ID"
-                   value="{{ search_id }}">
+        <form method="GET" action="/admin/bookings" id="bookingForm">
 
-            <button class="search-btn" type="submit">Search</button>
+            <div class="toolbar">
 
-            <a class="reset" href="/admin/bookings">Reset</a>
+                <input class="search-input"
+                       type="text"
+                       name="search_id"
+                       placeholder="Search Reference ID"
+                       value="{{ search_id }}">
+
+                <button class="search-btn" type="submit">
+                    Search
+                </button>
+
+                <button type="button"
+                        onclick="window.location.href='/admin/bookings'"
+                        class="reset">
+                    Reset
+                </button>
+
+                <a class="btn export-btn"
+                   href="/admin/export-bookings-pdf">
+                    &#128196; Export PDF
+                </a>
+
+            </div>
+
+            <!-- Advanced Filters -->
+
+            <div class="filters">
+
+                <div>
+                    <label class="filter-label">Booking Date</label>
+                    <input type="date"
+                           name="booking_date"
+                           value="{{ booking_date }}">
+                </div>
+
+                <div>
+                    <label class="filter-label">Workspace</label>
+                    <select name="workspace_id">
+                        <option value="">All Workspaces</option>
+
+                        {% for workspace in workspaces %}
+                        <option value="{{ workspace.id }}"
+                            {% if workspace_id|string == workspace.id|string %}
+                                selected
+                            {% endif %}>
+                            {{ workspace.workspace_name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label class="filter-label">Booking Status</label>
+                    <select name="status">
+                        <option value="">All Statuses</option>
+                        <option value="Booked"
+                            {% if status == 'Booked' %}selected{% endif %}>
+                            Booked
+                        </option>
+                        <option value="Cancelled"
+                            {% if status == 'Cancelled' %}selected{% endif %}>
+                            Cancelled
+                        </option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="filter-label">Check-In Status</label>
+                    <select name="checkin">
+                        <option value="">All Check-In Statuses</option>
+                        <option value="checked_in"
+                            {% if checkin == 'checked_in' %}selected{% endif %}>
+                            Checked In
+                        </option>
+                        <option value="not_checked_in"
+                            {% if checkin == 'not_checked_in' %}selected{% endif %}>
+                            Not Checked In
+                        </option>
+                    </select>
+                </div>
+
+            </div>
+
+            <button class="filter-btn" type="submit">
+                Apply Filters
+            </button>
 
         </form>
 
-        <table>
+        <!-- Booking Table -->
 
-            <tr>
-                <th>Reference ID</th>
-                <th>User</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Workspace</th>
-                <th>Location</th>
-                <th>Seat</th>
-                <th>Date</th>
-                <th>Time Slot</th>
-                <th>Status</th>
-                <th>Actions</th>
-            </tr>
+        <div class="table-wrapper">
 
-            {% for booking in bookings %}
+            <table>
 
-            <tr>
+                <thead>
+                    <tr>
+                        <th>Reference ID</th>
+                        <th>User</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Workspace</th>
+                        <th>Location</th>
+                        <th>Seat</th>
+                        <th>Date</th>
+                        <th>Time Slot</th>
+                        <th>Check-In</th>
+                        <th>Check-Out</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
 
-                <td>{{ booking.booking_id }}</td>
-                <td>{{ booking.name }}</td>
-                <td>{{ booking.email }}</td>
-                <td>{{ booking.phone_number }}</td>
-                <td>{{ booking.workspace_name }}</td>
-                <td>{{ booking.location }}</td>
-                <td>{{ booking.seat_number }}</td>
-                <td>{{ booking.booking_date }}</td>
-                <td>{{ booking.time_slot }}</td>
+                <tbody>
 
-                <td>
-                    {% if booking.status == 'Booked' %}
-                        <span class="booked">Booked</span>
+                    {% for booking in bookings %}
+
+                    <tr>
+                        <td>#{{ booking.booking_id }}</td>
+                        <td>{{ booking.name }}</td>
+                        <td>{{ booking.email }}</td>
+                        <td>{{ booking.phone_number }}</td>
+                        <td>{{ booking.workspace_name }}</td>
+                        <td>{{ booking.location }}</td>
+                        <td>{{ booking.seat_number }}</td>
+                        <td>{{ booking.booking_date }}</td>
+                        <td>{{ booking.time_slot }}</td>
+
+                        <td class="time-value">
+                            {{ booking.check_in_time or 'Not Checked In' }}
+                        </td>
+
+                        <td class="time-value">
+                            {{ booking.check_out_time or 'Not Checked Out' }}
+                        </td>
+
+                        <td>
+                            {% if booking.status == 'Booked' %}
+                                <span class="booked">Booked</span>
+                            {% else %}
+                                <span class="cancelled">Cancelled</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <div class="action-buttons">
+
+                                <a class="edit-btn"
+                                   href="/admin/edit-booking/{{ booking.booking_id }}">
+                                    Edit
+                                </a>
+
+                                {% if booking.status == 'Booked' %}
+
+                                <form method="POST"
+                                      action="/admin/cancel-booking/{{ booking.booking_id }}"
+                                      onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+
+                                    <button class="cancel-btn" type="submit">
+                                        Cancel
+                                    </button>
+
+                                </form>
+
+                                {% else %}
+                                    <span class="disabled">Cancelled</span>
+                                {% endif %}
+
+                            </div>
+                        </td>
+
+                    </tr>
+
                     {% else %}
-                        <span class="cancelled">Cancelled</span>
-                    {% endif %}
-                </td>
 
-                <td>
-                    <div class="action-buttons">
+                    <tr>
+                        <td colspan="13" class="empty">
+                            No bookings found.
+                        </td>
+                    </tr>
 
-                        <a class="edit-btn"
-                           href="/admin/edit-booking/{{ booking.booking_id }}">
-                            Edit
-                        </a>
+                    {% endfor %}
 
-                        {% if booking.status == 'Booked' %}
+                </tbody>
 
-                        <form method="POST"
-                              action="/admin/cancel-booking/{{ booking.booking_id }}"
-                              onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+            </table>
 
-                            <button class="cancel-btn" type="submit">
-                                Cancel
-                            </button>
+        </div>
 
-                        </form>
+        <!-- Pagination -->
 
-                        {% else %}
+        <div class="pagination">
 
-                            <span class="disabled">Cancelled</span>
+            <span>
+                Showing {{ bookings|length }} of {{ total_records }} filtered bookings
+            </span>
 
-                        {% endif %}
+            <div>
 
+                {% if page > 1 %}
+                    <a href="{{ url_for('admin_bookings', page=page-1, search_id=search_id, booking_date=booking_date, workspace_id=workspace_id, status=status, checkin=checkin) }}">
+                        Previous
+                    </a>
+                {% else %}
+                    <span class="disabled-page">Previous</span>
+                {% endif %}
+
+                <span class="current">{{ page }} / {{ total_pages }}</span>
+
+                {% if page < total_pages %}
+                    <a href="{{ url_for('admin_bookings', page=page+1, search_id=search_id, booking_date=booking_date, workspace_id=workspace_id, status=status, checkin=checkin) }}">
+                        Next
+                    </a>
+                {% else %}
+                    <span class="disabled-page">Next</span>
+                {% endif %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+    
+<!-- Analytics -->
+
+<div class="analytics-grid">
+
+    <!-- Workspace Booking Overview -->
+    <div class="analytics-card">
+        <h3>📊 Workspace Booking Overview</h3>
+
+        {% set maximum = workspace_analytics[0].booking_count if workspace_analytics else 1 %}
+        {% set maximum = maximum or 1 %}
+
+        {% if workspace_analytics %}
+
+        <div class="workspace-chart">
+
+            {% for item in workspace_analytics %}
+
+            <div class="chart-column">
+                <strong class="chart-value">{{ item.booking_count }}</strong>
+
+                <div class="chart-bar-area">
+                    <div class="chart-bar"
+                        style="height: {{ (item.booking_count / maximum * 100)|round }}%;">
                     </div>
-                </td>
+                </div>
 
-            </tr>
-
-            {% else %}
-
-            <tr>
-                <td colspan="11">No bookings found.</td>
-            </tr>
+                <span class="chart-label">{{ item.workspace_name }}</span>
+            </div>
 
             {% endfor %}
 
-        </table>
+        </div>
+
+        {% else %}
+            <p class="empty">No workspace data available.</p>
+        {% endif %}
+    </div>
+
+
+    <!-- Booking Status Distribution -->
+    <div class="analytics-card">
+        <h3>◉ Booking Status Distribution</h3>
+
+        {% set total = summary.total_bookings or 0 %}
+        {% set booked = summary.active_bookings or 0 %}
+        {% set cancelled = summary.cancelled_bookings or 0 %}
+        {% set completed = summary.completed_bookings or 0 %}
+
+        {% set booked_pct = (booked / total * 100)|round(1) if total else 0 %}
+        {% set cancelled_pct = (cancelled / total * 100)|round(1) if total else 0 %}
+        {% set completed_pct = (completed / total * 100)|round(1) if total else 0 %}
+
+        <div class="status-chart-container">
+
+            <div class="donut-chart"
+                 style="background: conic-gradient(
+                    #20ad72 0% {{ booked_pct }}%,
+                    #ef4444 {{ booked_pct }}% {{ booked_pct + cancelled_pct }}%,
+                    #7040dc {{ booked_pct + cancelled_pct }}% 100%
+                );">
+
+                <div class="donut-center">
+                    <strong>{{ total }}</strong>
+                    <span>Total</span>
+                </div>
+
+            </div>
+
+            <div class="chart-legend">
+
+                <div>
+                    <span class="legend-dot booked-dot"></span>
+                    <span>Booked</span>
+                    <strong>{{ booked_pct }}%</strong>
+                </div>
+
+                <div>
+                    <span class="legend-dot cancelled-dot"></span>
+                    <span>Cancelled</span>
+                    <strong>{{ cancelled_pct }}%</strong>
+                </div>
+
+                <div>
+                    <span class="legend-dot completed-dot"></span>
+                    <span>Completed</span>
+                    <strong>{{ completed_pct }}%</strong>
+                </div>
+
+            </div>
+
+        </div>
 
     </div>
 
 </div>
-
-</body>
-</html>

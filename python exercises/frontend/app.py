@@ -9,9 +9,21 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 from flask import send_file
 from io import BytesIO
-from reportlab.lib.pagesizes import A4
+
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas
 from reportlab.lib.colors import HexColor
+from reportlab.lib import colors
+from xml.sax.saxutils import escape
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Table,
+    TableStyle,
+    Paragraph,
+    Spacer
+)
 
 app = Flask(__name__)
 app.secret_key = "workspace_booking_secret_key"
@@ -1461,6 +1473,7 @@ def admin_dashboard():
         recent_activities=recent_activities
     )
 
+
 # ---------------- ADMIN BOOKINGS ----------------
 
 @app.route("/admin/bookings")
@@ -1473,10 +1486,176 @@ def admin_bookings():
         return "403 Forbidden - Admin access only", 403
 
     search_id = request.args.get("search_id", "").strip()
+    booking_date = request.args.get("booking_date", "").strip()
+    workspace_id = request.args.get("workspace_id", "").strip()
+    status = request.args.get("status", "").strip()
+    checkin = request.args.get("checkin", "").strip()
+
+    page = request.args.get("page", 1, type=int)
+    page = max(page, 1)
+
+    per_page = 10
+    offset = (page - 1) * per_page
 
     conn = connect_db()
 
     try:
+
+        # Booking summary
+
+        summary = conn.execute("""
+            SELECT
+                COUNT(*) AS total_bookings,
+
+                SUM(CASE
+                    WHEN status = 'Booked'
+                    AND check_out_time IS NULL
+                    THEN 1 ELSE 0
+                END) AS active_bookings,
+
+                SUM(CASE
+                    WHEN status = 'Cancelled'
+                    THEN 1 ELSE 0
+                END) AS cancelled_bookings,
+
+                SUM(CASE
+                    WHEN check_out_time IS NOT NULL
+                    THEN 1 ELSE 0
+                END) AS completed_bookings,
+
+                COUNT(DISTINCT email) AS total_people,
+
+                SUM(CASE
+                    WHEN check_in_time IS NOT NULL
+                    THEN 1 ELSE 0
+                END) AS total_checkins,
+
+                SUM(CASE
+                    WHEN check_out_time IS NOT NULL
+                    THEN 1 ELSE 0
+                END) AS total_checkouts
+
+            FROM bookings
+        """).fetchone()
+
+
+
+        # Available workspaces
+        workspaces = conn.execute("""
+            SELECT id, workspace_name
+            FROM workspaces
+            ORDER BY workspace_name
+        """).fetchall()
+
+        # Dynamic filters
+        conditions = ["CAST(b.id AS TEXT) LIKE ?"]
+        params = [f"%{search_id}%"]
+
+        if booking_date:
+            conditions.append("b.booking_date = ?")
+            params.append(booking_date)
+
+        if workspace_id:
+            conditions.append("w.id = ?")
+            params.append(workspace_id)
+
+        if status:
+            conditions.append("b.status = ?")
+            params.append(status)
+
+        if checkin == "checked_in":
+            conditions.append("b.check_in_time IS NOT NULL")
+        elif checkin == "not_checked_in":
+            conditions.append("b.check_in_time IS NULL")
+
+        where_clause = " AND ".join(conditions)
+
+        # Total filtered records
+        total_records = conn.execute(f"""
+            SELECT COUNT(*)
+            FROM bookings b
+            JOIN seats s ON b.seat_id = s.id
+            JOIN workspaces w ON s.workspace_id = w.id
+            WHERE {where_clause}
+        """, params).fetchone()[0]
+
+        total_pages = max(1, (total_records + per_page - 1) // per_page)
+
+        if page > total_pages:
+            page = total_pages
+            offset = (page - 1) * per_page
+
+        # Booking history
+        bookings = conn.execute(f"""
+            SELECT
+                b.id AS booking_id,
+                b.name,
+                b.email,
+                b.phone_number,
+                b.booking_date,
+                b.time_slot,
+                b.status,
+                b.check_in_time,
+                b.check_out_time,
+                s.seat_number,
+                w.workspace_name,
+                w.location
+            FROM bookings b
+            JOIN seats s ON b.seat_id = s.id
+            JOIN workspaces w ON s.workspace_id = w.id
+            WHERE {where_clause}
+            ORDER BY b.id DESC
+            LIMIT ? OFFSET ?
+        """, params + [per_page, offset]).fetchall()
+
+        
+        # Workspace analytics - combine duplicate workspace names
+        workspace_analytics = conn.execute("""
+            SELECT
+                MIN(TRIM(w.workspace_name)) AS workspace_name,
+                COUNT(b.id) AS booking_count
+            FROM workspaces w
+            LEFT JOIN seats s ON w.id = s.workspace_id
+            LEFT JOIN bookings b ON s.id = b.seat_id
+            GROUP BY LOWER(TRIM(w.workspace_name))
+            ORDER BY booking_count DESC
+        """).fetchall()
+
+        return render_template(
+            "admin_bookings.html",
+            bookings=bookings,
+            search_id=search_id,
+            booking_date=booking_date,
+            workspace_id=workspace_id,
+            status=status,
+            checkin=checkin,
+            workspaces=workspaces,
+            summary=summary,
+            workspace_analytics=workspace_analytics,
+            page=page,
+            total_pages=total_pages,
+            total_records=total_records
+        )
+
+    finally:
+        conn.close()
+
+
+# ---------------- ADMIN BOOKINGS PDF EXPORT ----------------
+
+@app.route("/admin/export-bookings-pdf")
+def admin_export_bookings_pdf():
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "admin":
+        return "403 Forbidden - Admin access only", 403
+
+    conn = connect_db()
+
+    try:
+        # Get complete booking history
         bookings = conn.execute("""
             SELECT
                 b.id AS booking_id,
@@ -1486,24 +1665,209 @@ def admin_bookings():
                 b.booking_date,
                 b.time_slot,
                 b.status,
+                b.check_in_time,
+                b.check_out_time,
                 s.seat_number,
                 w.workspace_name,
                 w.location
             FROM bookings b
             JOIN seats s ON b.seat_id = s.id
             JOIN workspaces w ON s.workspace_id = w.id
-            WHERE CAST(b.id AS TEXT) LIKE ?
             ORDER BY b.id DESC
-        """, (f"%{search_id}%",)).fetchall()
+        """).fetchall()
 
-        return render_template(
-            "admin_bookings.html",
-            bookings=bookings,
-            search_id=search_id
-        )
+        # Booking summary
+        summary = conn.execute("""
+            SELECT
+                COUNT(*) AS total_bookings,
+                COUNT(DISTINCT email) AS total_people,
+
+                SUM(CASE WHEN status = 'Booked'
+                    THEN 1 ELSE 0 END) AS active_bookings,
+
+                SUM(CASE WHEN status = 'Cancelled'
+                    THEN 1 ELSE 0 END) AS cancelled_bookings,
+
+                SUM(CASE WHEN check_in_time IS NOT NULL
+                    THEN 1 ELSE 0 END) AS total_checkins,
+
+                SUM(CASE WHEN check_out_time IS NOT NULL
+                    THEN 1 ELSE 0 END) AS total_checkouts
+
+            FROM bookings
+        """).fetchone()
 
     finally:
         conn.close()
+
+    # Create PDF
+    buffer = BytesIO()
+
+    pdf = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(A4),
+        rightMargin=24,
+        leftMargin=24,
+        topMargin=30,
+        bottomMargin=30
+    )
+
+    styles = getSampleStyleSheet()
+
+    title_style = ParagraphStyle(
+        "PDFTitle",
+        parent=styles["Title"],
+        textColor=HexColor("#102d59"),
+        alignment=TA_CENTER,
+        fontSize=18,
+        spaceAfter=12
+    )
+
+    story = []
+
+    story.append(Paragraph("BOOK MY SEAT", title_style))
+    story.append(Paragraph(
+        "Complete Booking History Report",
+        styles["Heading2"]
+    ))
+
+    story.append(Spacer(1, 12))
+
+    # Summary details
+    summary_data = [
+        ["Total Bookings", "Unique People", "Active",
+         "Cancelled", "Check-Ins", "Check-Outs"],
+
+        [
+            str(summary["total_bookings"] or 0),
+            str(summary["total_people"] or 0),
+            str(summary["active_bookings"] or 0),
+            str(summary["cancelled_bookings"] or 0),
+            str(summary["total_checkins"] or 0),
+            str(summary["total_checkouts"] or 0)
+        ]
+    ]
+
+    summary_table = Table(
+        summary_data,
+        colWidths=[120, 120, 100, 100, 100, 100]
+    )
+
+    summary_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), HexColor("#102d59")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("BACKGROUND", (0, 1), (-1, 1), HexColor("#edf2f8")),
+        ("TEXTCOLOR", (0, 1), (-1, 1), HexColor("#26364a")),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("PADDING", (0, 0), (-1, -1), 7),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold")
+    ]))
+
+    story.append(summary_table)
+    story.append(Spacer(1, 20))
+
+    story.append(Paragraph(
+        "Booking Details",
+        styles["Heading2"]
+    ))
+
+    # Booking table headings
+    headers = [
+        "Reference",
+        "Name",
+        "Email",
+        "Phone",
+        "Workspace",
+        "Location",
+        "Seat",
+        "Date",
+        "Time Slot",
+        "Check-In",
+        "Check-Out",
+        "Status"
+    ]
+
+    table_data = [headers]
+
+    # Add all bookings
+    cell_style = ParagraphStyle(
+        "CellStyle",
+        parent=styles["Normal"],
+        fontSize=6,
+        leading=8,
+        wordWrap="CJK"
+    )
+
+    for booking in bookings:
+
+        values = [
+            booking["booking_id"],
+            booking["name"],
+            booking["email"],
+            booking["phone_number"],
+            booking["workspace_name"],
+            booking["location"],
+            booking["seat_number"],
+            booking["booking_date"],
+            booking["time_slot"],
+            booking["check_in_time"],
+            booking["check_out_time"],
+            booking["status"]
+        ]
+
+        row = [
+            Paragraph(
+                escape(str(value if value is not None else "-")),
+                cell_style
+            )
+            for value in values
+        ]
+
+        table_data.append(row)
+
+    # Display message when there are no bookings
+    if not bookings:
+        story.append(Paragraph(
+            "No booking records found.",
+            styles["Normal"]
+        ))
+    else:
+        booking_table = Table(
+            table_data,
+            colWidths=[
+                40, 65, 95, 55, 70, 70,
+                35, 55, 75, 55, 55, 50
+            ],
+            repeatRows=1
+        )
+
+        booking_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), HexColor("#102d59")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, 0), 7),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+             [colors.white, HexColor("#edf2f8")]),
+            ("PADDING", (0, 0), (-1, -1), 4)
+        ]))
+
+        story.append(booking_table)
+
+    # Generate PDF
+    pdf.build(story)
+
+    buffer.seek(0)
+
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name="Book_My_Seat_Booking_History.pdf",
+        mimetype="application/pdf"
+    )
 
 
 # ---------------- ADMIN EDIT BOOKING ----------------
