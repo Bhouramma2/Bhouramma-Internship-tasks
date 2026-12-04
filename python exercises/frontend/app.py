@@ -9,6 +9,10 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 from flask import send_file
 from io import BytesIO
+from reportlab.lib.utils import ImageReader
+
+import qrcode
+import base64
 
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas
@@ -47,6 +51,24 @@ def connect_db():
     return conn
 
 
+
+# ---------------- GENERATE BOOKING QR CODE ----------------
+
+def generate_booking_qr(reference_id):
+
+    qr = qrcode.make(f"#{reference_id}")
+
+    buffer = BytesIO()
+    qr.save(buffer, format="PNG")
+
+    qr_code = base64.b64encode(
+        buffer.getvalue()
+    ).decode("utf-8")
+
+    return qr_code
+
+
+
 # ---------------- CREATE TABLES ----------------
 
 def create_table():
@@ -72,33 +94,17 @@ def create_table():
         )
     """)
 
+    
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS seats (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             workspace_id INTEGER NOT NULL,
             seat_number TEXT NOT NULL,
             status TEXT DEFAULT 'Available',
-            gender_section TEXT DEFAULT 'Male',
             FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
         )
     """)
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS bookings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            seat_id INTEGER NOT NULL,
-            booking_date TEXT NOT NULL,
-            time_slot TEXT NOT NULL DEFAULT 'Full Day',
-            status TEXT DEFAULT 'Booked',
-            name TEXT,
-            email TEXT,
-            phone_number TEXT,
-            FOREIGN KEY (user_id) REFERENCES users(id),
-            FOREIGN KEY (seat_id) REFERENCES seats(id)
-        )
-    """)
-
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS bookings (
@@ -115,6 +121,7 @@ def create_table():
             FOREIGN KEY (seat_id) REFERENCES seats(id)
         )
     """)
+
 
     # Allow the same seat to be booked on different dates and time slots
     cursor.execute("""
@@ -386,6 +393,7 @@ def add_workspace():
 
     return redirect(url_for("admin_workspaces"))
 
+
 # ---------------- WORKSPACES ----------------
 
 @app.route("/workspaces")
@@ -395,14 +403,44 @@ def workspaces():
 
     search = request.args.get("search", "").strip()
 
-    booking_date = request.args.get(
-        "booking_date", datetime.now().strftime("%Y-%m-%d")
-    )
+    today = datetime.now().date()
+    today_string = today.strftime("%Y-%m-%d")
+
+    # Get selected dates from the calendar
+    selected_dates_string = request.args.get("selected_dates", "")
+
+    selected_dates = []
+
+    try:
+        if selected_dates_string:
+            for date_value in selected_dates_string.split(","):
+                date_value = date_value.strip()
+
+                if not date_value:
+                    continue
+
+                selected_date = datetime.strptime(
+                    date_value, "%Y-%m-%d"
+                ).date()
+
+                if selected_date < today:
+                    continue
+
+                if date_value not in selected_dates:
+                    selected_dates.append(date_value)
+
+        if not selected_dates:
+            selected_dates = [today_string]
+
+    except ValueError:
+        selected_dates = [today_string]
+
+    selected_dates.sort()
+
+    booking_date = selected_dates[0]
+    selected_dates_csv = ",".join(selected_dates)
 
     time_slot = request.args.get("time_slot", "09:00-12:00")
-
-    multiple_dates = request.args.get("multiple_dates", "")
-    additional_date = request.args.get("additional_date", "").strip()
 
     slot_mapping = {
         "09:00-12:00": "09:00 AM - 12:00 PM",
@@ -414,10 +452,13 @@ def workspaces():
     database_time_slot = slot_mapping.get(
         time_slot, "09:00 AM - 12:00 PM"
     )
+
+    placeholders = ",".join("?" for _ in selected_dates)
+
     conn = connect_db()
 
     try:
-        workspace_list = conn.execute("""
+        workspace_list = conn.execute(f"""
             SELECT
                 w.*,
                 COUNT(DISTINCT s.id) AS total_seats,
@@ -439,7 +480,7 @@ def workspaces():
 
             LEFT JOIN bookings b
                 ON s.id = b.seat_id
-                AND b.booking_date = ?
+                AND b.booking_date IN ({placeholders})
                 AND b.time_slot = ?
                 AND b.status = 'Booked'
 
@@ -450,13 +491,12 @@ def workspaces():
             ORDER BY w.id
 
         """, (
-            booking_date,
+            *selected_dates,
             database_time_slot,
             f"%{search}%",
             f"%{search}%"
         )).fetchall()
 
-        
     finally:
         conn.close()
 
@@ -465,12 +505,11 @@ def workspaces():
         workspaces=workspace_list,
         search=search,
         booking_date=booking_date,
+        selected_dates_csv=selected_dates_csv,
+        selected_dates=selected_dates,
         time_slot=time_slot,
-        database_time_slot=database_time_slot,
-        multiple_dates=multiple_dates,
-        additional_date=additional_date
+        database_time_slot=database_time_slot
     )
-
 
 # ---------------- WORKSPACE DETAILS ----------------
 
@@ -503,14 +542,8 @@ def display_seats(workspace_id):
     if "user_id" not in session:
         return redirect(url_for("login"))
 
-    today = datetime.now().strftime("%Y-%m-%d")
-
-    selected_date = request.args.get("booking_date", today)
-    selected_time = request.args.get(
-        "time_slot", "09:00 AM - 12:00 PM"
-    )
-    multiple_dates = request.args.get("multiple_dates", "")
-    additional_date = request.args.get("additional_date", "")
+    today = datetime.now().date()
+    today_string = today.strftime("%Y-%m-%d")
 
     allowed_slots = [
         "09:00 AM - 12:00 PM",
@@ -519,30 +552,38 @@ def display_seats(workspace_id):
         "06:00 PM - 09:00 PM"
     ]
 
-    try:
-        datetime.strptime(selected_date, "%Y-%m-%d")
-        if selected_date < today:
-            selected_date = today
-    except ValueError:
-        selected_date = today
+    selected_time = request.args.get(
+        "time_slot", allowed_slots[0]
+    )
 
     if selected_time not in allowed_slots:
         selected_time = allowed_slots[0]
 
-    if multiple_dates == "yes":
+    selected_dates = []
+
+    raw_dates = request.args.get("selected_dates", "")
+
+    for value in raw_dates.split(","):
         try:
-            extra_date = datetime.strptime(
-                additional_date, "%Y-%m-%d"
+            parsed = datetime.strptime(
+                value.strip(), "%Y-%m-%d"
             ).date()
 
-            if extra_date <= datetime.strptime(
-                selected_date, "%Y-%m-%d"
-            ).date():
-                multiple_dates = ""
-                additional_date = ""
+            if parsed >= today and value.strip() not in selected_dates:
+                selected_dates.append(value.strip())
+
         except ValueError:
-            multiple_dates = ""
-            additional_date = ""
+            continue
+
+    if not selected_dates:
+        selected_dates = [today_string]
+
+    selected_dates.sort()
+
+    selected_date = selected_dates[0]
+    selected_dates_csv = ",".join(selected_dates)
+
+    placeholders = ",".join("?" for _ in selected_dates)
 
     conn = connect_db()
 
@@ -558,37 +599,32 @@ def display_seats(workspace_id):
             return redirect(url_for("workspaces"))
 
         seats = conn.execute("""
-            SELECT id, seat_number, status, workspace_id, gender_section
+            SELECT id, seat_number, status, workspace_id
             FROM seats
             WHERE workspace_id = ?
               AND status != 'Inactive'
-            ORDER BY gender_section, seat_number
+            ORDER BY seat_number
         """, (workspace_id,)).fetchall()
 
-        booking_dates = [selected_date]
-
-        if multiple_dates == "yes":
-            booking_dates.append(additional_date)
-
-        placeholders = ",".join("?" for _ in booking_dates)
-
         booked_rows = conn.execute(f"""
-            SELECT seat_id
+            SELECT DISTINCT seat_id
             FROM bookings
             WHERE booking_date IN ({placeholders})
               AND time_slot = ?
               AND status = 'Booked'
-        """, (*booking_dates, selected_time)).fetchall()
+        """, (*selected_dates, selected_time)).fetchall()
 
-        booked_seat_ids = list(set(
+        booked_seat_ids = [
             row["seat_id"] for row in booked_rows
-        ))
+        ]
 
         total_seats = len(seats)
+
         booked_seats = sum(
             1 for seat in seats
             if seat["id"] in booked_seat_ids
         )
+
         available_seats = total_seats - booked_seats
 
         return render_template(
@@ -600,11 +636,11 @@ def display_seats(workspace_id):
             booked_seats=booked_seats,
             booked_seat_ids=booked_seat_ids,
             selected_date=selected_date,
+            selected_dates=selected_dates,
+            selected_dates_csv=selected_dates_csv,
             selected_time=selected_time,
-            today=today,
-            time_slots=allowed_slots,
-            multiple_dates=multiple_dates,
-            additional_date=additional_date
+            today=today_string,
+            time_slots=allowed_slots
         )
 
     except sqlite3.Error:
@@ -615,6 +651,7 @@ def display_seats(workspace_id):
     finally:
         conn.close()
 
+
 # ---------------- BOOKING DETAILS PAGE ----------------
 
 @app.route("/booking-details/<int:seat_id>")
@@ -623,15 +660,8 @@ def booking_details(seat_id):
     if "user_id" not in session:
         return redirect(url_for("login"))
 
-    today = datetime.now().strftime("%Y-%m-%d")
-
-    booking_date = request.args.get("booking_date", today)
-    additional_date = request.args.get("additional_date", "")
-    multiple_dates = request.args.get("multiple_dates", "")
-    time_slot = request.args.get(
-        "time_slot",
-        "09:00 AM - 12:00 PM"
-    )
+    today = datetime.now().date()
+    today_string = today.strftime("%Y-%m-%d")
 
     allowed_slots = [
         "09:00 AM - 12:00 PM",
@@ -640,17 +670,36 @@ def booking_details(seat_id):
         "06:00 PM - 09:00 PM"
     ]
 
-    try:
-        datetime.strptime(booking_date, "%Y-%m-%d")
+    selected_time = request.args.get(
+        "time_slot", allowed_slots[0]
+    )
 
-        if booking_date < today:
-            booking_date = today
+    if selected_time not in allowed_slots:
+        selected_time = allowed_slots[0]
 
-    except ValueError:
-        booking_date = today
+    selected_dates = []
 
-    if time_slot not in allowed_slots:
-        time_slot = allowed_slots[0]
+    raw_dates = request.args.get("selected_dates", "")
+
+    for value in raw_dates.split(","):
+        try:
+            parsed = datetime.strptime(
+                value.strip(), "%Y-%m-%d"
+            ).date()
+
+            if parsed >= today and value.strip() not in selected_dates:
+                selected_dates.append(value.strip())
+
+        except ValueError:
+            continue
+
+    if not selected_dates:
+        selected_dates = [today_string]
+
+    selected_dates.sort()
+
+    selected_date = selected_dates[0]
+    selected_dates_csv = ",".join(selected_dates)
 
     conn = connect_db()
 
@@ -660,9 +709,9 @@ def booking_details(seat_id):
                    workspaces.location
             FROM seats
             JOIN workspaces
-            ON seats.workspace_id = workspaces.id
+                ON seats.workspace_id = workspaces.id
             WHERE seats.id = ?
-            AND seats.status != 'Inactive'
+              AND seats.status != 'Inactive'
         """, (seat_id,)).fetchone()
 
         user = conn.execute("""
@@ -679,32 +728,32 @@ def booking_details(seat_id):
             "booking_details.html",
             seat=seat,
             user=user,
-            today=today,
-            selected_date=booking_date,
-            selected_time=time_slot,
-            additional_date=additional_date,
-            multiple_dates=multiple_dates
+            today=today_string,
+            selected_date=selected_date,
+            selected_dates=selected_dates,
+            selected_dates_csv=selected_dates_csv,
+            selected_time=selected_time
         )
 
     finally:
         conn.close()
 
-# ---------------- BOOK SEAT ----------------
+
 
 # ---------------- BOOK SEAT ----------------
 
 @app.route("/book-seat/<int:seat_id>", methods=["POST"])
 def book_seat(seat_id):
+
     if "user_id" not in session:
         return redirect(url_for("login"))
 
     name = request.form.get("name", "").strip()
     email = request.form.get("email", "").strip()
     phone_number = request.form.get("phone_number", "").strip()
-    booking_date = request.form.get("booking_date", "").strip()
-    multiple_dates = request.form.get("multiple_dates", "")
-    additional_date = request.form.get("additional_date", "").strip()
     time_slot = request.form.get("time_slot", "").strip()
+
+    today = datetime.now().date()
 
     allowed_slots = [
         "09:00 AM - 12:00 PM",
@@ -713,45 +762,53 @@ def book_seat(seat_id):
         "06:00 PM - 09:00 PM"
     ]
 
-    if not all([name, email, phone_number, booking_date, time_slot]):
+    if not all([name, email, phone_number, time_slot]):
         flash("Please fill all fields.")
-        return redirect(url_for("booking_details", seat_id=seat_id))
+        return redirect(url_for("workspaces"))
 
     if time_slot not in allowed_slots:
         flash("Please select a valid time slot.")
-        return redirect(url_for("booking_details", seat_id=seat_id))
+        return redirect(url_for("workspaces"))
 
-    # Validate booking dates
+    # Validate all selected dates
+    booking_dates = []
+    raw_dates = request.form.get("selected_dates", "")
+
     try:
-        selected_date = datetime.strptime(
-            booking_date, "%Y-%m-%d"
-        ).date()
+        for value in raw_dates.split(","):
 
-        if selected_date < datetime.now().date():
-            flash("Please select today or a future date.")
-            return redirect(url_for("booking_details", seat_id=seat_id))
+            value = value.strip()
 
-        booking_dates = [booking_date]
+            if not value:
+                continue
 
-        if multiple_dates == "yes":
-            extra_date = datetime.strptime(
-                additional_date, "%Y-%m-%d"
+            parsed_date = datetime.strptime(
+                value, "%Y-%m-%d"
             ).date()
 
-            if extra_date <= selected_date:
-                flash("Additional date must be after the booking date.")
-                return redirect(url_for("booking_details", seat_id=seat_id))
+            if parsed_date < today:
+                raise ValueError
 
-            booking_dates.append(additional_date)
+            if value not in booking_dates:
+                booking_dates.append(value)
+
+        if not booking_dates:
+            raise ValueError
+
+        if len(booking_dates) > 366:
+            flash("You can select a maximum of 366 booking dates.")
+            return redirect(url_for("workspaces"))
+
+        booking_dates.sort()
 
     except ValueError:
-        flash("Please select valid booking dates.")
-        return redirect(url_for("booking_details", seat_id=seat_id))
+        flash("Please select valid dates. Past dates are not allowed.")
+        return redirect(url_for("workspaces"))
 
     # Validate email
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         flash("Enter a valid email address.")
-        return redirect(url_for("booking_details", seat_id=seat_id))
+        return redirect(url_for("workspaces"))
 
     # Validate phone number
     try:
@@ -759,7 +816,7 @@ def book_seat(seat_id):
 
         if not phonenumbers.is_valid_number(phone):
             flash("Please enter a valid phone number.")
-            return redirect(url_for("booking_details", seat_id=seat_id))
+            return redirect(url_for("workspaces"))
 
         phone_number = phonenumbers.format_number(
             phone,
@@ -768,7 +825,7 @@ def book_seat(seat_id):
 
     except phonenumbers.NumberParseException:
         flash("Enter phone number with country code.")
-        return redirect(url_for("booking_details", seat_id=seat_id))
+        return redirect(url_for("workspaces"))
 
     conn = connect_db()
 
@@ -776,10 +833,13 @@ def book_seat(seat_id):
         conn.execute("BEGIN IMMEDIATE")
 
         seat = conn.execute("""
-            SELECT *
+            SELECT seats.*
             FROM seats
-            WHERE id = ?
-              AND status != 'Inactive'
+            JOIN workspaces
+                ON seats.workspace_id = workspaces.id
+            WHERE seats.id = ?
+                AND seats.status != 'Inactive'
+                AND workspaces.is_active = 1
         """, (seat_id,)).fetchone()
 
         if seat is None:
@@ -787,8 +847,9 @@ def book_seat(seat_id):
             flash("Seat not found or inactive.")
             return redirect(url_for("workspaces"))
 
-        # Check availability for ALL selected dates first
+        # Check every date before creating bookings
         for date_value in booking_dates:
+
             existing_booking = conn.execute("""
                 SELECT id
                 FROM bookings
@@ -800,23 +861,24 @@ def book_seat(seat_id):
 
             if existing_booking:
                 conn.rollback()
+
                 flash(
                     f"This seat is already booked for {date_value} "
                     f"at the selected time."
                 )
+
                 return redirect(url_for(
                     "booking_details",
                     seat_id=seat_id,
-                    booking_date=booking_date,
-                    time_slot=time_slot,
-                    multiple_dates=multiple_dates,
-                    additional_date=additional_date
+                    selected_dates=",".join(booking_dates),
+                    time_slot=time_slot
                 ))
 
-        # Save bookings only after every date is available
         created_bookings = []
 
+        # Create one booking record per selected date
         for date_value in booking_dates:
+
             cursor = conn.execute("""
                 INSERT INTO bookings (
                     user_id, seat_id, booking_date, time_slot,
@@ -881,14 +943,21 @@ def book_seat(seat_id):
 
         conn.commit()
 
+        # Generate QR code for the first booking
+        first_booking = created_bookings[0]
+
+        qr_code = generate_booking_qr(
+            first_booking["booking_id"]
+        )
+
         flash(
             f"Successfully booked {len(created_bookings)} date(s)!"
         )
 
         return render_template(
             "booking_success.html",
-            booking=created_bookings[0],
-            bookings=created_bookings,
+            booking=first_booking,
+            qr_code=qr_code,
             show_success=True
         )
 
@@ -1132,6 +1201,8 @@ def my_bookings():
     )
 
 
+
+
 # ---------------- VIEW BOOKING DETAILS ----------------
 
 @app.route("/view-booking/<int:booking_id>")
@@ -1169,11 +1240,16 @@ def view_booking(booking_id):
         flash("Booking not found.")
         return redirect(url_for("my_bookings"))
 
+    # Generate QR code for this booking
+    qr_code = generate_booking_qr(booking_id)
+
     return render_template(
         "booking_success.html",
         booking=booking,
+        qr_code=qr_code,
         show_success=False
     )
+
 
 # ---------------- DOWNLOAD BOOKING PDF ----------------
 
@@ -1211,6 +1287,12 @@ def download_booking_pdf(booking_id):
         flash("Booking not found.")
         return redirect(url_for("my_bookings"))
 
+    # Generate the QR code for this specific booking
+    qr_code = generate_booking_qr(booking_id)
+
+    qr_image_bytes = base64.b64decode(qr_code)
+    qr_image = ImageReader(BytesIO(qr_image_bytes))
+
     # Create PDF
     pdf_file = BytesIO()
     pdf = canvas.Canvas(pdf_file, pagesize=A4)
@@ -1243,25 +1325,24 @@ def download_booking_pdf(booking_id):
     else:
         pdf.setFillColor(HexColor("#dc3545"))
 
-    # Center Booking Status Badge
     badge_width = 160
     badge_height = 25
     badge_x = (width / 2) - (badge_width / 2)
 
     pdf.roundRect(
-    badge_x, height - 140,
-    badge_width, badge_height,
-    8, fill=1, stroke=0
-)
+        badge_x, height - 140,
+        badge_width, badge_height,
+        8, fill=1, stroke=0
+    )
 
     pdf.setFillColor(HexColor("#ffffff"))
     pdf.setFont("Helvetica-Bold", 10)
 
     pdf.drawCentredString(
-    width / 2,
-    height - 132,
-    status.upper()
-)
+        width / 2,
+        height - 132,
+        status.upper()
+    )
 
     # Booking Reference
     pdf.setFillColor(HexColor("#ffffff"))
@@ -1275,9 +1356,9 @@ def download_booking_pdf(booking_id):
     pdf.setFont("Helvetica-Bold", 17)
     pdf.drawString(60, height - 212, f"#{booking['booking_id']}")
 
-    # Details Card
+    # Details Card - extended to make room for QR code
     pdf.setFillColor(HexColor("#ffffff"))
-    pdf.roundRect(40, 165, width - 80, 430, 10, fill=1, stroke=0)
+    pdf.roundRect(40, 105, width - 80, 490, 10, fill=1, stroke=0)
 
     # Personal Details
     pdf.setFillColor(HexColor("#142d50"))
@@ -1313,18 +1394,45 @@ def download_booking_pdf(booking_id):
     draw_row("Time Slot", booking["time_slot"], 275)
     draw_row("Status", status, 245)
 
+    # Booking QR Code
+    pdf.setFillColor(HexColor("#142d50"))
+    pdf.setFont("Helvetica-Bold", 11)
+    pdf.drawCentredString(
+        width / 2, 225,
+        "BOOKING QR CODE"
+    )
+
+    qr_size = 90
+
+    pdf.drawImage(
+        qr_image,
+        (width - qr_size) / 2,
+        125,
+        width=qr_size,
+        height=qr_size,
+        preserveAspectRatio=True,
+        mask="auto"
+    )
+
+    pdf.setFillColor(HexColor("#718096"))
+    pdf.setFont("Helvetica", 8)
+    pdf.drawCentredString(
+        width / 2, 112,
+        "Scan to view your booking details"
+    )
+
     # Footer
     pdf.setFillColor(HexColor("#142d50"))
     pdf.setFont("Helvetica-Bold", 12)
     pdf.drawCentredString(
-        width / 2, 105,
+        width / 2, 75,
         "Thank You for Choosing Book My Seat!"
     )
 
     pdf.setFillColor(HexColor("#718096"))
     pdf.setFont("Helvetica", 9)
     pdf.drawCentredString(
-        width / 2, 85,
+        width / 2, 55,
         "We look forward to seeing you."
     )
 
@@ -2001,7 +2109,6 @@ def admin_seats():
                 seats.seat_number,
                 seats.status,
                 seats.workspace_id,
-                seats.gender_section,
                 workspaces.workspace_name
             FROM seats
             JOIN workspaces ON seats.workspace_id = workspaces.id
@@ -2027,31 +2134,35 @@ def admin_seats():
 @app.route("/admin/seats/add", methods=["POST"])
 def add_admin_seat():
 
-    # Check login
     if "user_id" not in session:
         return redirect(url_for("login"))
 
-    # Check admin role
     if session.get("user_role") != "admin":
         return "403 Forbidden - Admin access only", 403
 
     seat_number = request.form.get("seat_number", "").strip()
     workspace_id = request.form.get("workspace_id", "").strip()
-    gender_section = request.form.get("gender_section", "")
 
-    if not seat_number or not workspace_id or gender_section not in ["Male", "Female"]:
-        flash("Please fill all fields correctly.")
+    if not seat_number or not workspace_id:
+        flash("Please enter a seat number and select a workspace.")
         return redirect(url_for("admin_seats"))
 
     conn = connect_db()
 
     try:
+        workspace = conn.execute(
+            "SELECT id FROM workspaces WHERE id = ? AND is_active = 1",
+            (workspace_id,)
+        ).fetchone()
+
+        if workspace is None:
+            flash("Please select a valid active workspace.")
+            return redirect(url_for("admin_seats"))
+
         conn.execute("""
-            INSERT INTO seats (
-                workspace_id, seat_number, status, gender_section
-            )
-            VALUES (?, ?, 'Available', ?)
-        """, (workspace_id, seat_number, gender_section))
+            INSERT INTO seats (workspace_id, seat_number, status)
+            VALUES (?, ?, 'Available')
+        """, (workspace_id, seat_number))
 
         conn.commit()
         flash("Seat added successfully!")
@@ -2070,6 +2181,7 @@ def add_admin_seat():
 
     return redirect(url_for("admin_seats"))
 
+
 # ---------------- UPDATE SEAT ----------------
 
 @app.route("/admin/seats/update/<int:seat_id>", methods=["POST"])
@@ -2085,9 +2197,8 @@ def update_admin_seat(seat_id):
 
     seat_number = request.form.get("seat_number", "").strip()
     workspace_id = request.form.get("workspace_id", "").strip()
-    gender_section = request.form.get("gender_section", "")
 
-    if not seat_number or not workspace_id or gender_section not in ["Male", "Female"]:
+    if not seat_number or not workspace_id:
         return "Please fill all fields correctly"
 
     conn = connect_db()
@@ -2106,9 +2217,9 @@ def update_admin_seat(seat_id):
 
         conn.execute("""
             UPDATE seats
-            SET seat_number = ?, workspace_id = ?, gender_section = ?
+            SET seat_number = ?, workspace_id = ?
             WHERE id = ?
-        """, (seat_number, workspace_id, gender_section, seat_id))
+        """, (seat_number, workspace_id, seat_id))
 
         conn.commit()
         flash("Seat updated successfully!")
@@ -2120,7 +2231,6 @@ def update_admin_seat(seat_id):
 
     finally:
         conn.close()
-
 
 # ---------------- DEACTIVATE SEAT ----------------
 
