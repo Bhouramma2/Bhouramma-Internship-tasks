@@ -1,0 +1,293 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Operator Verification | Book My Seat</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            background: #f4f6fa;
+            color: #26334a;
+        }
+
+        .sidebar {
+            width: 240px;
+            height: 100vh;
+            background: #14213d;
+            color: white;
+            position: fixed;
+            top: 0;
+            left: 0;
+            padding: 25px 18px;
+        }
+
+        .sidebar h2 {
+            font-size: 21px;
+            margin-bottom: 35px;
+        }
+
+        .sidebar a {
+            display: block;
+            color: white;
+            text-decoration: none;
+            padding: 15px 12px;
+            margin-bottom: 8px;
+            border-radius: 7px;
+            font-size: 15px;
+        }
+
+        .sidebar a:hover,
+        .sidebar a.active {
+            background: #2865c7;
+        }
+
+        .main {
+            margin-left: 240px;
+            padding: 35px;
+        }
+
+        .header h1 {
+            color: #193b63;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: #718096;
+        }
+
+        .table-container {
+            background: white;
+            padding: 25px;
+            margin-top: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 750px;
+        }
+
+        th, td {
+            padding: 15px 12px;
+            text-align: left;
+            border-bottom: 1px solid #edf0f5;
+            font-size: 14px;
+        }
+
+        th {
+            background: #edf2fa;
+            color: #193b63;
+        }
+
+        .status {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 12px;
+        }
+
+        .pending {
+            background: #fff1cc;
+            color: #996300;
+        }
+
+        .rejected {
+            background: #fce1e1;
+            color: #c62828;
+        }
+
+        .approved {
+            background: #ddf5e5;
+            color: #16803b;
+        }
+
+        .actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        button {
+            border: none;
+            padding: 9px 13px;
+            border-radius: 5px;
+            color: white;
+            cursor: pointer;
+        }
+
+        .approve {
+            background: #16a34a;
+        }
+
+        .reject {
+            background: #dc2626;
+        }
+
+        .empty {
+            text-align: center;
+            color: #718096;
+        }
+
+        .message {
+            background: #e8f1ff;
+            color: #193b63;
+            padding: 12px;
+            border-radius: 6px;
+            margin: 15px 0;
+        }
+
+        @media(max-width: 650px) {
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+            }
+
+            .sidebar a {
+                display: inline-block;
+                padding: 10px;
+            }
+
+            .main {
+                margin-left: 0;
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="sidebar">
+
+    <h2>🏢 Book My Seat</h2>
+
+    <a href="/admin">📊 Dashboard</a>
+    <a href="/admin/workspaces">🏢 Workspaces</a>
+    <a href="/admin/seats">💺 Seats</a>
+    <a href="/admin/bookings">📋 Bookings</a>
+
+    <a href="{{ url_for('admin_qr_verification') }}">
+        ⌗ QR Verification
+    </a>
+
+    <a href="/admin/operators" class="active">
+        👥 Operator Verification
+    </a>
+
+    <a href="/logout">🚪 Logout</a>
+
+</div>
+
+<div class="main">
+
+    <div class="header">
+        <h1>Operator Verification</h1>
+        <p>Review and approve workspace operator registrations.</p>
+    </div>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <div class="message">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <div class="table-container">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Operator ID</th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for operator in operators %}
+
+                <tr>
+                    <td>{{ operator["id"] }}</td>
+                    <td>{{ operator["name"] }}</td>
+                    <td>{{ operator["email"] }}</td>
+                    <td>{{ operator["phone"] or "-" }}</td>
+
+                    <td>
+                        <span class="status
+                            {% if operator['approval_status'] == 'Pending' %}
+                                pending
+                            {% elif operator['approval_status'] == 'Approved' %}
+                                approved
+                            {% else %}
+                                rejected
+                            {% endif %}">
+                            {{ operator["approval_status"] }}
+                        </span>
+                    </td>
+
+                    <td>
+                        {% if operator["approval_status"] != "Approved" %}
+                        <div class="actions">
+
+                            <form method="POST"
+                                  action="{{ url_for('approve_operator', operator_id=operator['id']) }}">
+
+                                <button type="submit" class="approve">
+                                    Approve
+                                </button>
+
+                            </form>
+
+                            <form method="POST"
+                                  action="{{ url_for('reject_operator', operator_id=operator['id']) }}">
+
+                                <button type="submit" class="reject">
+                                    Reject
+                                </button>
+
+                            </form>
+
+                        </div>
+                        {% else %}
+                            Approved
+                        {% endif %}
+                    </td>
+                </tr>
+
+                {% else %}
+
+                <tr>
+                    <td colspan="6" class="empty">
+                        No operator registrations found.
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+</body>
+</html>
+

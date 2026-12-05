@@ -1,4 +1,5 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
+import sqlite3
 import sqlite3
 import os
 import re
@@ -207,6 +208,36 @@ def create_table():
     WHERE status = 'Booked'
 """)
 
+    
+    # Add approval_status to existing users table
+    user_columns = {
+        row["name"]
+        for row in cursor.execute(
+            "PRAGMA table_info(users)"
+        ).fetchall()
+    }
+
+    if "approval_status" not in user_columns:
+        cursor.execute("""
+            ALTER TABLE users
+            ADD COLUMN approval_status TEXT DEFAULT 'Not Required'
+        """)
+
+    # Add owner_id to existing workspaces table
+    workspace_columns = {
+        row["name"]
+        for row in cursor.execute(
+            "PRAGMA table_info(workspaces)"
+        ).fetchall()
+    }
+
+    if "owner_id" not in workspace_columns:
+        cursor.execute("""
+            ALTER TABLE workspaces
+            ADD COLUMN owner_id INTEGER
+        """)
+
+
     conn.commit()
     conn.close()
     logging.info("Database tables checked successfully.")
@@ -289,6 +320,84 @@ def register():
     return render_template("register.html")
 
 
+
+
+# ---------------- OPERATOR REGISTRATION ----------------
+
+@app.route("/operator-register", methods=["GET", "POST"])
+def operator_register():
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip()
+        phone = request.form.get("phone", "").strip()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+        terms = request.form.get("terms")
+
+        if not name or not email or not phone or not password or not confirm_password:
+            flash("Please fill all fields.")
+            return redirect(url_for("operator_register"))
+
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            flash("Please enter a valid email address.")
+            return redirect(url_for("operator_register"))
+
+        if not re.fullmatch(r"\d{10}", phone):
+            flash("Please enter a valid 10-digit phone number.")
+            return redirect(url_for("operator_register"))
+
+        if len(password) < 6:
+            flash("Password must contain at least 6 characters.")
+            return redirect(url_for("operator_register"))
+
+        if password != confirm_password:
+            flash("Passwords do not match.")
+            return redirect(url_for("operator_register"))
+
+        if not terms:
+            flash("Please accept the Terms and Conditions.")
+            return redirect(url_for("operator_register"))
+
+        hashed_password = generate_password_hash(password)
+
+        conn = connect_db()
+
+        try:
+            columns = [
+                row["name"]
+                for row in conn.execute(
+                    "PRAGMA table_info(users)"
+                ).fetchall()
+            ]
+
+            if "phone" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN phone TEXT")
+
+            conn.execute("""
+                INSERT INTO users
+                (name, email, password, phone, role, approval_status)
+                VALUES (?, ?, ?, ?, 'operator', 'Pending')
+            """, (name, email, hashed_password, phone))
+
+            conn.commit()
+
+            flash("Operator registration submitted. Please wait for Admin approval.")
+
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            flash("Email already registered.")
+
+        finally:
+            conn.close()
+
+        return redirect(url_for("operator_register"))
+
+    return render_template("operator_register.html")
+
+
+
 # ---------------- LOGIN -----------------------------------
 
 @app.route("/login", methods=["GET", "POST"])
@@ -309,12 +418,34 @@ def login():
 
         if user and check_password_hash(user["password"], password):
 
+            # Block operators who are not yet approved
+            if user["role"] == "operator":
+
+                if user["approval_status"] == "Pending":
+                    flash("Your registration is pending Admin approval.")
+                elif user["approval_status"] == "Rejected":
+                    flash("Your operator registration has been rejected.")
+                else:
+                    flash("Please contact Admin regarding your account.")
+
+                return redirect(url_for("login"))
+
+            # Allow only approved Owners
+            if user["role"] == "owner":
+                if user["approval_status"] != "Approved":
+                    flash("Your Owner account is not approved.")
+                    return redirect(url_for("login"))
+
+            # Create login session
             session["user_id"] = user["id"]
             session["user_name"] = user["name"]
             session["user_role"] = user["role"]
 
             if user["role"] == "admin":
                 return redirect(url_for("admin_dashboard"))
+
+            elif user["role"] == "owner":
+                return redirect(url_for("owner_dashboard"))
 
             return redirect(url_for("workspaces"))
 
@@ -339,6 +470,7 @@ def dashboard():
     return redirect(url_for("workspaces"))
 
 
+
 # ---------------- ADMIN WORKSPACE PAGE -------------------------------
 
 @app.route("/admin/workspaces")
@@ -347,17 +479,36 @@ def admin_workspaces():
         return redirect(url_for("login"))
 
     conn = connect_db()
+
     try:
         workspaces = conn.execute("""
-            SELECT *
-            FROM workspaces
-            ORDER BY id DESC
+            SELECT
+                w.*,
+                COUNT(s.id) AS total_seats
+            FROM workspaces w
+            LEFT JOIN seats s ON w.id = s.workspace_id
+            GROUP BY w.id
+            ORDER BY w.id DESC
         """).fetchall()
+
+        total_workspaces = len(workspaces)
+
+        active_workspaces = sum(
+            1 for w in workspaces if w["is_active"] == 1
+        )
+
+        inactive_workspaces = total_workspaces - active_workspaces
+
     finally:
         conn.close()
 
-    return render_template("admin_workspaces.html", workspaces=workspaces)
-
+    return render_template(
+        "admin_workspaces.html",
+        workspaces=workspaces,
+        total_workspaces=total_workspaces,
+        active_workspaces=active_workspaces,
+        inactive_workspaces=inactive_workspaces
+    )
 
 # ---------------- ADD WORKSPACE ----------------
 
@@ -393,6 +544,172 @@ def add_workspace():
 
     return redirect(url_for("admin_workspaces"))
 
+
+
+# ---------------- ACTIVATE / DEACTIVATE WORKSPACE ----------------
+
+@app.route("/admin/toggle_workspace/<int:workspace_id>", methods=["POST"])
+def toggle_workspace(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT is_active
+            FROM workspaces
+            WHERE id = ?
+        """, (workspace_id,)).fetchone()
+
+        if workspace is None:
+            flash("Workspace not found.")
+        else:
+            new_status = 0 if workspace["is_active"] == 1 else 1
+
+            conn.execute("""
+                UPDATE workspaces
+                SET is_active = ?
+                WHERE id = ?
+            """, (new_status, workspace_id))
+
+            conn.commit()
+
+            if new_status == 1:
+                flash("Workspace activated successfully!")
+            else:
+                flash("Workspace deactivated successfully!")
+
+    except sqlite3.Error:
+        conn.rollback()
+        logging.exception("Unable to update workspace status.")
+        flash("Unable to update workspace status.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("admin_workspaces"))
+
+
+
+
+# ---------------- EDIT WORKSPACE ----------------
+
+@app.route("/admin/edit_workspace/<int:workspace_id>", methods=["GET", "POST"])
+def edit_workspace(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT *
+            FROM workspaces
+            WHERE id = ?
+        """, (workspace_id,)).fetchone()
+
+        if workspace is None:
+            flash("Workspace not found.")
+            return redirect(url_for("admin_workspaces"))
+
+        if request.method == "POST":
+            workspace_name = request.form.get("workspace_name", "").strip()
+            location = request.form.get("location", "").strip()
+
+            if not workspace_name or not location:
+                flash("Please fill all fields.")
+                return redirect(url_for(
+                    "edit_workspace",
+                    workspace_id=workspace_id
+                ))
+
+            conn.execute("""
+                UPDATE workspaces
+                SET workspace_name = ?, location = ?
+                WHERE id = ?
+            """, (workspace_name, location, workspace_id))
+
+            conn.commit()
+            flash("Workspace updated successfully!")
+
+            return redirect(url_for("admin_workspaces"))
+
+    except sqlite3.Error:
+        conn.rollback()
+        logging.exception("Unable to edit workspace.")
+        flash("Unable to update workspace.")
+
+    finally:
+        conn.close()
+
+    return render_template("admin_edit_workspace.html", workspace=workspace)
+
+
+
+
+# ---------------- DELETE WORKSPACE ----------------
+
+@app.route("/admin/delete_workspace/<int:workspace_id>", methods=["POST"])
+def delete_workspace(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT id
+            FROM workspaces
+            WHERE id = ?
+        """, (workspace_id,)).fetchone()
+
+        if workspace is None:
+            flash("Workspace not found.")
+            return redirect(url_for("admin_workspaces"))
+
+        # Check whether this workspace has any booking history
+        booking_count = conn.execute("""
+            SELECT COUNT(DISTINCT b.id)
+            FROM seats s
+            JOIN bookings b ON s.id = b.seat_id
+            WHERE s.workspace_id = ?
+        """, (workspace_id,)).fetchone()[0]
+
+        if booking_count > 0:
+            flash(
+                "This workspace cannot be deleted because it has booking history. "
+                "You can deactivate it instead."
+            )
+            return redirect(url_for("admin_workspaces"))
+
+        # Delete seats first, then delete the workspace
+        conn.execute("""
+            DELETE FROM seats
+            WHERE workspace_id = ?
+        """, (workspace_id,))
+
+        conn.execute("""
+            DELETE FROM workspaces
+            WHERE id = ?
+        """, (workspace_id,))
+
+        conn.commit()
+
+        flash("Workspace deleted successfully!")
+
+    except sqlite3.Error:
+        conn.rollback()
+        logging.exception("Unable to delete workspace.")
+        flash("Unable to delete workspace.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("admin_workspaces"))
 
 # ---------------- WORKSPACES ----------------
 
@@ -1580,6 +1897,308 @@ def admin_dashboard():
         active_bookings=active_bookings,
         recent_activities=recent_activities
     )
+
+
+# ---------------- ADMIN OPERATOR VERIFICATION ----------------
+
+@app.route("/admin/operators")
+def admin_operators():
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "admin":
+        return "403 Forbidden - Admin access only", 403
+
+    conn = connect_db()
+
+    try:
+        operators = conn.execute("""
+            SELECT id, name, email, phone, approval_status
+            FROM users
+            WHERE role = 'operator'
+            ORDER BY id DESC
+        """).fetchall()
+
+    finally:
+        conn.close()
+
+    return render_template(
+        "admin_operators.html",
+        operators=operators
+    )
+
+# ---------------- APPROVE OPERATOR ----------------
+
+@app.route("/admin/approve-operator/<int:operator_id>", methods=["POST"])
+def approve_operator(operator_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "admin":
+        return "403 Forbidden - Admin access only", 403
+
+    conn = connect_db()
+
+    try:
+        cursor = conn.execute("""
+            UPDATE users
+            SET role = 'owner',
+                approval_status = 'Approved'
+            WHERE id = ?
+              AND role = 'operator'
+              AND approval_status IN ('Pending', 'Rejected')
+        """, (operator_id,))
+
+        conn.commit()
+
+        if cursor.rowcount > 0:
+            flash("Operator approved successfully. They are now an Owner.")
+        else:
+            flash("Operator not found or already approved.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("admin_operators"))
+
+
+# ---------------- REJECT OPERATOR ----------------
+
+@app.route("/admin/reject-operator/<int:operator_id>", methods=["POST"])
+def reject_operator(operator_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "admin":
+        return "403 Forbidden - Admin access only", 403
+
+    conn = connect_db()
+
+    try:
+        cursor = conn.execute("""
+            UPDATE users
+            SET approval_status = 'Rejected'
+            WHERE id = ?
+              AND role = 'operator'
+              AND approval_status IN ('Pending', 'Rejected')
+        """, (operator_id,))
+
+        conn.commit()
+
+        if cursor.rowcount > 0:
+            flash("Operator registration rejected.")
+        else:
+            flash("Operator not found or already approved.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("admin_operators"))
+
+
+
+
+# ---------------- ADMIN OWNER ASSIGNMENT ----------------
+
+@app.route("/admin/owner-assignment")
+def admin_owner_assignment():
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "admin":
+        return "403 Forbidden - Admin access only", 403
+
+    conn = connect_db()
+
+    try:
+        workspaces = conn.execute("""
+            SELECT
+                w.id,
+                w.workspace_name,
+                w.location,
+                w.owner_id,
+                u.name AS owner_name
+            FROM workspaces w
+            LEFT JOIN users u
+                ON w.owner_id = u.id
+            ORDER BY w.id DESC
+        """).fetchall()
+
+        owners = conn.execute("""
+            SELECT id, name, email
+            FROM users
+            WHERE role = 'owner'
+              AND approval_status = 'Approved'
+            ORDER BY name ASC
+        """).fetchall()
+
+    finally:
+        conn.close()
+
+    return render_template(
+        "admin_owner_assignment.html",
+        workspaces=workspaces,
+        owners=owners
+    )
+
+
+
+# ---------------- ASSIGN OWNER TO WORKSPACE ----------------
+
+@app.route("/admin/assign-owner/<int:workspace_id>", methods=["POST"])
+def assign_workspace_owner(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "admin":
+        return "403 Forbidden - Admin access only", 403
+
+    owner_id = request.form.get("owner_id", "").strip()
+
+    if not owner_id.isdigit():
+        flash("Please select a valid Owner.")
+        return redirect(url_for("admin_owner_assignment"))
+
+    conn = connect_db()
+
+    try:
+        owner = conn.execute("""
+            SELECT id
+            FROM users
+            WHERE id = ?
+              AND role = 'owner'
+              AND approval_status = 'Approved'
+        """, (int(owner_id),)).fetchone()
+
+        if not owner:
+            flash("Selected Owner is not approved.")
+            return redirect(url_for("admin_owner_assignment"))
+
+        workspace = conn.execute("""
+            SELECT id
+            FROM workspaces
+            WHERE id = ?
+        """, (workspace_id,)).fetchone()
+
+        if not workspace:
+            flash("Workspace not found.")
+            return redirect(url_for("admin_owner_assignment"))
+
+        conn.execute("""
+            UPDATE workspaces
+            SET owner_id = ?
+            WHERE id = ?
+        """, (int(owner_id), workspace_id))
+
+        conn.commit()
+
+        flash("Owner assigned to workspace successfully.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for("admin_owner_assignment"))
+
+
+# ---------------- OWNER DASHBOARD ----------------
+
+@app.route("/owner/dashboard")
+def owner_dashboard():
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        workspaces = conn.execute("""
+            SELECT id, workspace_name, location
+            FROM workspaces
+            WHERE owner_id = ?
+            ORDER BY id DESC
+        """, (session["user_id"],)).fetchall()
+
+    finally:
+        conn.close()
+
+    return render_template(
+        "owner_dashboard.html",
+        workspaces=workspaces
+    )
+
+# ---------------- ADMIN QR VERIFICATION ----------------
+
+@app.route("/admin/qr-verification")
+def admin_qr_verification():
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "admin":
+        return "403 Forbidden - Admin access only", 403
+
+    return render_template("qr_verification.html")
+
+
+
+# ---------------- ADMIN BOOKING QR VERIFICATION ----------------
+
+@app.route("/admin/verify-booking/<int:reference_id>")
+def verify_booking(reference_id):
+
+    if "user_id" not in session:
+        return jsonify({"error": "Please log in."}), 401
+
+    if session.get("user_role") != "admin":
+        return jsonify({"error": "Admin access only."}), 403
+
+    conn = connect_db()
+
+    try:
+        booking = conn.execute("""
+            SELECT
+                b.id AS reference_id,
+                b.name AS user_name,
+                b.email,
+                b.phone_number,
+                b.booking_date,
+                b.time_slot,
+                b.status,
+                s.seat_number,
+                w.workspace_name AS workspace,
+                w.location
+            FROM bookings b
+            JOIN seats s ON b.seat_id = s.id
+            JOIN workspaces w ON s.workspace_id = w.id
+            WHERE b.id = ?
+        """, (reference_id,)).fetchone()
+
+    finally:
+        conn.close()
+
+    if booking is None:
+        return jsonify({"error": "Booking Not Found"}), 404
+
+    return jsonify({
+        "reference_id": booking["reference_id"],
+        "user_name": booking["user_name"],
+        "email": booking["email"],
+        "phone_number": booking["phone_number"],
+        "workspace": booking["workspace"],
+        "location": booking["location"],
+        "seat_number": booking["seat_number"],
+        "booking_date": booking["booking_date"],
+        "time_slot": booking["time_slot"],
+        "status": booking["status"]
+    })
 
 
 # ---------------- ADMIN BOOKINGS ----------------

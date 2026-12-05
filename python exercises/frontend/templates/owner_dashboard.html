@@ -1,0 +1,147 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Owner Dashboard | Book My Seat</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            background: #f4f6fa;
+            color: #26334a;
+        }
+
+        .sidebar {
+            width: 240px;
+            height: 100vh;
+            background: #14213d;
+            color: white;
+            position: fixed;
+            padding: 25px 18px;
+        }
+
+        .sidebar h2 {
+            font-size: 21px;
+            margin-bottom: 35px;
+        }
+
+        .sidebar a {
+            display: block;
+            color: white;
+            text-decoration: none;
+            padding: 15px 12px;
+            margin-bottom: 8px;
+            border-radius: 7px;
+        }
+
+        .sidebar a:hover,
+        .sidebar a.active {
+            background: #2865c7;
+        }
+
+        .main {
+            margin-left: 240px;
+            padding: 35px;
+        }
+
+        .header {
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            color: #193b63;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: #718096;
+        }
+
+        .workspace-card {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+            border-left: 5px solid #2865c7;
+        }
+
+        .workspace-card h3 {
+            color: #193b63;
+            margin-top: 0;
+        }
+
+        .empty {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+            color: #718096;
+        }
+
+        @media(max-width: 650px) {
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+            }
+
+            .sidebar a {
+                display: inline-block;
+                padding: 10px;
+            }
+
+            .main {
+                margin-left: 0;
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="sidebar">
+    <h2>🏢 Book My Seat</h2>
+    <a href="/owner/dashboard" class="active">📊 Owner Dashboard</a>
+    <a href="/logout">🚪 Logout</a>
+</div>
+
+<div class="main">
+
+    <div class="header">
+        <h1>Owner Dashboard</h1>
+        <p>Welcome, {{ session.get('user_name') }}!</p>
+    </div>
+
+    <h2>My Assigned Workspaces</h2>
+
+    {% for workspace in workspaces %}
+
+    <div class="workspace-card">
+        <h3>{{ workspace["workspace_name"] }}</h3>
+        <p><strong>Workspace ID:</strong> {{ workspace["id"] }}</p>
+        <p><strong>Location:</strong> {{ workspace["location"] }}</p>
+    </div>
+
+    {% else %}
+
+    <div class="empty">
+        <h3>No Workspaces Assigned</h3>
+        <p>Please contact Admin for workspace assignment.</p>
+    </div>
+
+    {% endfor %}
+
+</div>
+
+</body>
+</html>
+
