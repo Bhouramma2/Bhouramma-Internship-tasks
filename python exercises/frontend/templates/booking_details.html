@@ -5,15 +5,20 @@
     <title>Booking Details</title>
 
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: Arial, sans-serif;
             background: #f1f5fb;
             margin: 0;
-            padding: 40px;
+            padding: 40px 15px;
+            color: #26364a;
         }
 
         .container {
-            max-width: 480px;
+            max-width: 520px;
             margin: auto;
             background: white;
             padding: 30px;
@@ -36,7 +41,6 @@
             width: 100%;
             padding: 12px;
             margin-top: 7px;
-            box-sizing: border-box;
             border: 1px solid #ccd5e0;
             border-radius: 7px;
             font-size: 14px;
@@ -60,14 +64,28 @@
 
         .details {
             background: #edf5ff;
-            padding: 12px;
+            padding: 15px;
             border-radius: 8px;
             margin-bottom: 20px;
+        }
+
+        .date-list {
+            padding-left: 20px;
+            line-height: 1.8;
+            overflow-wrap: anywhere;
         }
 
         .message {
             color: red;
             text-align: center;
+        }
+
+        .back-link {
+            display: block;
+            text-align: center;
+            margin-top: 18px;
+            color: #245b91;
+            text-decoration: none;
         }
     </style>
 </head>
@@ -85,65 +103,71 @@
     {% endwith %}
 
     <div class="details">
-        <p><b>Workspace:</b> {{ seat.workspace_name }}</p>
-        <p><b>Location:</b> {{ seat.location }}</p>
-        <p><b>Seat Number:</b> {{ seat.seat_number }}</p>
-        <p><b>Selected Date:</b> {{ selected_date }}</p>
-        {% if multiple_dates == "yes" %}
-        <p><b>Additional Date:</b> {{ additional_date }}</p>
-        {% endif %}
+
+        <p><b>Workspace:</b> {{ seat['workspace_name'] }}</p>
+
+        <p><b>Location:</b> {{ seat['location'] }}</p>
+
+        <p><b>Seat Number:</b> {{ seat['seat_number'] }}</p>
+
+        <p><b>Selected Dates:</b></p>
+
+        <ul class="date-list">
+            {% for date in selected_dates %}
+                <li>{{ date }}</li>
+            {% endfor %}
+        </ul>
+
+        <p><b>Total Dates:</b> {{ selected_dates|length }}</p>
+
         <p><b>Selected Time:</b> {{ selected_time }}</p>
+
     </div>
 
-    <form action="{{ url_for('book_seat', seat_id=seat['id']) }}" method="POST">
+    <form action="{{ url_for('book_seat', seat_id=seat['id']) }}"
+          method="POST">
 
-        <input type="hidden" name="multiple_dates" value="{{ multiple_dates }}">
-        <input type="hidden" name="additional_date" value="{{ additional_date }}">
-
-        <label>Booking Date</label>
-        <input
-            type="date"
-            name="booking_date"
-            id="booking_date"
-            value="{{ selected_date }}"
-            min="{{ today }}"
-            required
-        >
+        <input type="hidden"
+               name="selected_dates"
+               value="{{ selected_dates_csv }}">
 
         <label>Time Slot</label>
+
         <select name="time_slot" required>
-            {% for slot in [
-                "09:00 AM - 12:00 PM",
-                "12:00 PM - 03:00 PM",
-                "03:00 PM - 06:00 PM",
-                "06:00 PM - 09:00 PM"
-            ] %}
+
+            {% for slot in time_slots %}
+
                 <option value="{{ slot }}"
                     {% if slot == selected_time %}selected{% endif %}>
                     {{ slot }}
                 </option>
+
             {% endfor %}
+
         </select>
 
         <label>Full Name</label>
+
         <input
             type="text"
             name="name"
-            value="{{ user.name }}"
+            value="{{ user['name'] }}"
             placeholder="Enter your full name"
             required
         >
 
         <label>Email Address</label>
+
         <input
             type="email"
             name="email"
-            value="{{ user.email }}"
+            value="{{ user['email'] }}"
             placeholder="Enter your email address"
             required
         >
 
         <label>Phone Number</label>
+
         <input
             type="tel"
             name="phone_number"
@@ -158,6 +182,11 @@
         <button type="submit">Confirm Booking</button>
 
     </form>
+
+    <a class="back-link"
+       href="{{ url_for('workspaces') }}">
+        Back to Workspaces
+    </a>
 
 </div>
 

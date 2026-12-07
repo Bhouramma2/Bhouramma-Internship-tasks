@@ -1,6 +1,5 @@
 from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
 import sqlite3
-import sqlite3
 import os
 import re
 import logging
@@ -92,6 +91,21 @@ def create_table():
             workspace_name TEXT NOT NULL,
             location TEXT NOT NULL,
             is_active INTEGER DEFAULT 1
+        )
+    """)
+
+
+        # Create workspace-specific time slots table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS workspace_time_slots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            workspace_id INTEGER NOT NULL,
+            start_time TEXT NOT NULL,
+            end_time TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            FOREIGN KEY (workspace_id)
+                REFERENCES workspaces(id)
+                ON DELETE CASCADE
         )
     """)
 
@@ -862,22 +876,7 @@ def display_seats(workspace_id):
     today = datetime.now().date()
     today_string = today.strftime("%Y-%m-%d")
 
-    allowed_slots = [
-        "09:00 AM - 12:00 PM",
-        "12:00 PM - 03:00 PM",
-        "03:00 PM - 06:00 PM",
-        "06:00 PM - 09:00 PM"
-    ]
-
-    selected_time = request.args.get(
-        "time_slot", allowed_slots[0]
-    )
-
-    if selected_time not in allowed_slots:
-        selected_time = allowed_slots[0]
-
     selected_dates = []
-
     raw_dates = request.args.get("selected_dates", "")
 
     for value in raw_dates.split(","):
@@ -915,6 +914,38 @@ def display_seats(workspace_id):
             flash("Workspace not found.")
             return redirect(url_for("workspaces"))
 
+        # Fetch active time slots for this workspace only
+        slot_rows = conn.execute("""
+            SELECT id, start_time, end_time
+            FROM workspace_time_slots
+            WHERE workspace_id = ?
+              AND is_active = 1
+            ORDER BY start_time
+        """, (workspace_id,)).fetchall()
+
+        # Convert 24-hour database values into AM/PM display labels
+        allowed_slots = []
+
+        for slot in slot_rows:
+            start_time = datetime.strptime(
+                slot["start_time"], "%H:%M"
+            ).strftime("%I:%M %p")
+
+            end_time = datetime.strptime(
+                slot["end_time"], "%H:%M"
+            ).strftime("%I:%M %p")
+
+            allowed_slots.append(
+                f"{start_time} - {end_time}"
+            )
+
+        selected_time = request.args.get("time_slot", "")
+
+        if selected_time not in allowed_slots:
+            selected_time = (
+                allowed_slots[0] if allowed_slots else ""
+            )
+
         seats = conn.execute("""
             SELECT id, seat_number, status, workspace_id
             FROM seats
@@ -923,17 +954,20 @@ def display_seats(workspace_id):
             ORDER BY seat_number
         """, (workspace_id,)).fetchall()
 
-        booked_rows = conn.execute(f"""
-            SELECT DISTINCT seat_id
-            FROM bookings
-            WHERE booking_date IN ({placeholders})
-              AND time_slot = ?
-              AND status = 'Booked'
-        """, (*selected_dates, selected_time)).fetchall()
+        booked_seat_ids = []
 
-        booked_seat_ids = [
-            row["seat_id"] for row in booked_rows
-        ]
+        if selected_time:
+            booked_rows = conn.execute(f"""
+                SELECT DISTINCT seat_id
+                FROM bookings
+                WHERE booking_date IN ({placeholders})
+                  AND time_slot = ?
+                  AND status = 'Booked'
+            """, (*selected_dates, selected_time)).fetchall()
+
+            booked_seat_ids = [
+                row["seat_id"] for row in booked_rows
+            ]
 
         total_seats = len(seats)
 
@@ -943,6 +977,9 @@ def display_seats(workspace_id):
         )
 
         available_seats = total_seats - booked_seats
+
+        if not allowed_slots:
+            flash("No active time slots are available for this workspace.")
 
         return render_template(
             "seats.html",
@@ -960,7 +997,7 @@ def display_seats(workspace_id):
             time_slots=allowed_slots
         )
 
-    except sqlite3.Error:
+    except (sqlite3.Error, ValueError):
         logging.exception("Unable to display seats.")
         flash("Unable to load seats.")
         return redirect(url_for("workspaces"))
@@ -980,22 +1017,7 @@ def booking_details(seat_id):
     today = datetime.now().date()
     today_string = today.strftime("%Y-%m-%d")
 
-    allowed_slots = [
-        "09:00 AM - 12:00 PM",
-        "12:00 PM - 03:00 PM",
-        "03:00 PM - 06:00 PM",
-        "06:00 PM - 09:00 PM"
-    ]
-
-    selected_time = request.args.get(
-        "time_slot", allowed_slots[0]
-    )
-
-    if selected_time not in allowed_slots:
-        selected_time = allowed_slots[0]
-
     selected_dates = []
-
     raw_dates = request.args.get("selected_dates", "")
 
     for value in raw_dates.split(","):
@@ -1029,7 +1051,12 @@ def booking_details(seat_id):
                 ON seats.workspace_id = workspaces.id
             WHERE seats.id = ?
               AND seats.status != 'Inactive'
+              AND workspaces.is_active = 1
         """, (seat_id,)).fetchone()
+
+        if seat is None:
+            flash("Seat not found or inactive.")
+            return redirect(url_for("workspaces"))
 
         user = conn.execute("""
             SELECT name, email
@@ -1037,9 +1064,37 @@ def booking_details(seat_id):
             WHERE id = ?
         """, (session["user_id"],)).fetchone()
 
-        if seat is None:
-            flash("Seat not found.")
-            return redirect(url_for("workspaces"))
+        # Fetch active slots for this workspace
+        slot_rows = conn.execute("""
+            SELECT start_time, end_time
+            FROM workspace_time_slots
+            WHERE workspace_id = ?
+              AND is_active = 1
+            ORDER BY start_time
+        """, (seat["workspace_id"],)).fetchall()
+
+        time_slots = []
+
+        for slot in slot_rows:
+            start_time = datetime.strptime(
+                slot["start_time"], "%H:%M"
+            ).strftime("%I:%M %p")
+
+            end_time = datetime.strptime(
+                slot["end_time"], "%H:%M"
+            ).strftime("%I:%M %p")
+
+            time_slots.append(
+                f"{start_time} - {end_time}"
+            )
+
+        selected_time = request.args.get("time_slot", "").strip()
+
+        if selected_time not in time_slots:
+            selected_time = time_slots[0] if time_slots else ""
+
+        if not time_slots:
+            flash("No active time slots are available for this workspace.")
 
         return render_template(
             "booking_details.html",
@@ -1049,13 +1104,17 @@ def booking_details(seat_id):
             selected_date=selected_date,
             selected_dates=selected_dates,
             selected_dates_csv=selected_dates_csv,
-            selected_time=selected_time
+            selected_time=selected_time,
+            time_slots=time_slots
         )
+
+    except (sqlite3.Error, ValueError):
+        logging.exception("Unable to load booking details.")
+        flash("Unable to load booking details.")
+        return redirect(url_for("workspaces"))
 
     finally:
         conn.close()
-
-
 
 # ---------------- BOOK SEAT ----------------
 
@@ -1072,19 +1131,8 @@ def book_seat(seat_id):
 
     today = datetime.now().date()
 
-    allowed_slots = [
-        "09:00 AM - 12:00 PM",
-        "12:00 PM - 03:00 PM",
-        "03:00 PM - 06:00 PM",
-        "06:00 PM - 09:00 PM"
-    ]
-
     if not all([name, email, phone_number, time_slot]):
         flash("Please fill all fields.")
-        return redirect(url_for("workspaces"))
-
-    if time_slot not in allowed_slots:
-        flash("Please select a valid time slot.")
         return redirect(url_for("workspaces"))
 
     # Validate all selected dates
@@ -1155,14 +1203,48 @@ def book_seat(seat_id):
             JOIN workspaces
                 ON seats.workspace_id = workspaces.id
             WHERE seats.id = ?
-                AND seats.status != 'Inactive'
-                AND workspaces.is_active = 1
+              AND seats.status != 'Inactive'
+              AND workspaces.is_active = 1
         """, (seat_id,)).fetchone()
 
         if seat is None:
             conn.rollback()
             flash("Seat not found or inactive.")
             return redirect(url_for("workspaces"))
+
+        workspace_id = seat["workspace_id"]
+
+        # Fetch active time slots for this workspace
+        slot_rows = conn.execute("""
+            SELECT start_time, end_time
+            FROM workspace_time_slots
+            WHERE workspace_id = ?
+              AND is_active = 1
+        """, (workspace_id,)).fetchall()
+
+        allowed_slots = []
+
+        for slot in slot_rows:
+            start_time = datetime.strptime(
+                slot["start_time"], "%H:%M"
+            ).strftime("%I:%M %p")
+
+            end_time = datetime.strptime(
+                slot["end_time"], "%H:%M"
+            ).strftime("%I:%M %p")
+
+            allowed_slots.append(
+                f"{start_time} - {end_time}"
+            )
+
+        # Validate selected time slot
+        if time_slot not in allowed_slots:
+            conn.rollback()
+            flash("This time slot is unavailable. Please select an active time slot.")
+            return redirect(url_for(
+                "booking_details",
+                seat_id=seat_id
+            ))
 
         # Check every date before creating bookings
         for date_value in booking_dates:
@@ -2134,6 +2216,68 @@ def owner_dashboard():
         workspaces=workspaces
     )
 
+# ---------------- OWNER MANAGE MY WORKSPACES ----------------
+
+@app.route("/owner/manage-workspaces")
+def owner_manage_workspaces():
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        workspaces = conn.execute("""
+            SELECT id, workspace_name, location
+            FROM workspaces
+            WHERE owner_id = ?
+            ORDER BY id DESC
+        """, (session["user_id"],)).fetchall()
+
+    finally:
+        conn.close()
+
+    return render_template(
+        "owner_manage_workspaces.html",
+        workspaces=workspaces
+    )
+
+
+
+# ---------------- OWNER MANAGE INDIVIDUAL WORKSPACE ----------------
+
+@app.route("/owner/manage-workspace/<int:workspace_id>")
+def owner_manage_workspace(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT id, workspace_name, location
+            FROM workspaces
+            WHERE id = ? AND owner_id = ?
+        """, (workspace_id, session["user_id"])).fetchone()
+
+    finally:
+        conn.close()
+
+    if workspace is None:
+        return "Workspace not found or not assigned to you", 404
+
+    return render_template(
+        "owner_manage_workspace.html",
+        workspace=workspace
+    )
+
 # ---------------- ADMIN QR VERIFICATION ----------------
 
 @app.route("/admin/qr-verification")
@@ -2890,6 +3034,604 @@ def deactivate_admin_seat(seat_id):
 
     finally:
         conn.close()
+
+
+
+# ---------------- OWNER MANAGE SEATS ----------------
+
+@app.route("/owner/manage-workspace/<int:workspace_id>/seats")
+def owner_manage_seats(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT id, workspace_name, location
+            FROM workspaces
+            WHERE id = ? AND owner_id = ?
+        """, (workspace_id, session["user_id"])).fetchone()
+
+        if workspace is None:
+            return "Workspace not found or not assigned to you", 404
+
+        seats = conn.execute("""
+            SELECT id, seat_number, status, workspace_id
+            FROM seats
+            WHERE workspace_id = ?
+            ORDER BY id DESC
+        """, (workspace_id,)).fetchall()
+
+    finally:
+        conn.close()
+
+    return render_template(
+        "owner_manage_seats.html",
+        workspace=workspace,
+        seats=seats
+    )
+
+
+# ---------------- OWNER ADD SEAT ----------------
+
+@app.route("/owner/manage-workspace/<int:workspace_id>/seats/add",
+           methods=["POST"])
+def owner_add_seat(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    seat_number = request.form.get("seat_number", "").strip()
+
+    if not seat_number:
+        flash("Please enter a seat number.")
+        return redirect(url_for(
+            "owner_manage_seats", workspace_id=workspace_id
+        ))
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT id FROM workspaces
+            WHERE id = ? AND owner_id = ?
+        """, (workspace_id, session["user_id"])).fetchone()
+
+        if workspace is None:
+            return "Workspace not found or not assigned to you", 404
+
+        conn.execute("""
+            INSERT INTO seats (workspace_id, seat_number, status)
+            VALUES (?, ?, 'Available')
+        """, (workspace_id, seat_number))
+
+        conn.commit()
+        flash("Seat added successfully!")
+
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        flash("This seat number already exists in this workspace.")
+
+    except sqlite3.Error:
+        conn.rollback()
+        logging.exception("Unable to add owner seat.")
+        flash("Unable to add seat.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_seats", workspace_id=workspace_id
+    ))
+
+
+# ---------------- OWNER UPDATE SEAT ----------------
+
+@app.route("/owner/manage-workspace/<int:workspace_id>/seats/update/<int:seat_id>",
+           methods=["POST"])
+def owner_update_seat(workspace_id, seat_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    seat_number = request.form.get("seat_number", "").strip()
+
+    if not seat_number:
+        flash("Please enter a seat number.")
+        return redirect(url_for(
+            "owner_manage_seats", workspace_id=workspace_id
+        ))
+
+    conn = connect_db()
+
+    try:
+        seat = conn.execute("""
+            SELECT seats.id, seats.status
+            FROM seats
+            JOIN workspaces ON seats.workspace_id = workspaces.id
+            WHERE seats.id = ?
+              AND seats.workspace_id = ?
+              AND workspaces.owner_id = ?
+        """, (seat_id, workspace_id, session["user_id"])).fetchone()
+
+        if seat is None:
+            return "Seat not found or not assigned to your workspace", 404
+
+        if seat["status"] != "Available":
+            flash("Only available seats can be updated.")
+            return redirect(url_for(
+                "owner_manage_seats", workspace_id=workspace_id
+            ))
+
+        conn.execute("""
+            UPDATE seats
+            SET seat_number = ?
+            WHERE id = ?
+        """, (seat_number, seat_id))
+
+        conn.commit()
+        flash("Seat updated successfully!")
+
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        flash("This seat number already exists in this workspace.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_seats", workspace_id=workspace_id
+    ))
+
+
+# ---------------- OWNER DEACTIVATE SEAT ----------------
+
+@app.route("/owner/manage-workspace/<int:workspace_id>/seats/deactivate/<int:seat_id>",
+           methods=["POST"])
+def owner_deactivate_seat(workspace_id, seat_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        seat = conn.execute("""
+            SELECT seats.id, seats.status
+            FROM seats
+            JOIN workspaces ON seats.workspace_id = workspaces.id
+            WHERE seats.id = ?
+              AND seats.workspace_id = ?
+              AND workspaces.owner_id = ?
+        """, (seat_id, workspace_id, session["user_id"])).fetchone()
+
+        if seat is None:
+            return "Seat not found or not assigned to your workspace", 404
+
+        if seat["status"] != "Available":
+            flash("Only available seats can be deactivated.")
+            return redirect(url_for(
+                "owner_manage_seats", workspace_id=workspace_id
+            ))
+
+        conn.execute("""
+            UPDATE seats
+            SET status = 'Inactive'
+            WHERE id = ?
+        """, (seat_id,))
+
+        conn.commit()
+        flash("Seat deactivated successfully!")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_seats", workspace_id=workspace_id
+    ))
+
+
+# ---------------- OWNER ACTIVATE SEAT ----------------
+
+@app.route("/owner/manage-workspace/<int:workspace_id>/seats/activate/<int:seat_id>",
+           methods=["POST"])
+def owner_activate_seat(workspace_id, seat_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        seat = conn.execute("""
+            SELECT seats.id, seats.status
+            FROM seats
+            JOIN workspaces ON seats.workspace_id = workspaces.id
+            WHERE seats.id = ?
+              AND seats.workspace_id = ?
+              AND workspaces.owner_id = ?
+        """, (seat_id, workspace_id, session["user_id"])).fetchone()
+
+        if seat is None:
+            return "Seat not found or not assigned to your workspace", 404
+
+        if seat["status"] != "Inactive":
+            flash("Only inactive seats can be activated.")
+            return redirect(url_for(
+                "owner_manage_seats", workspace_id=workspace_id
+            ))
+
+        conn.execute("""
+            UPDATE seats
+            SET status = 'Available'
+            WHERE id = ?
+        """, (seat_id,))
+
+        conn.commit()
+        flash("Seat activated successfully!")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_seats", workspace_id=workspace_id
+    ))
+
+
+# ---------------- OWNER TIME SLOT MANAGEMENT ----------------
+
+def format_slot_time(value):
+    return datetime.strptime(value, "%H:%M").strftime("%I:%M %p")
+
+
+def time_slot_overlaps(conn, workspace_id, start_time, end_time, exclude_id=None):
+    query = """
+        SELECT COUNT(*) AS total
+        FROM workspace_time_slots
+        WHERE workspace_id = ?
+          AND is_active = 1
+          AND start_time < ?
+          AND end_time > ?
+    """
+    params = [workspace_id, end_time, start_time]
+
+    if exclude_id is not None:
+        query += " AND id != ?"
+        params.append(exclude_id)
+
+    return conn.execute(query, params).fetchone()["total"] > 0
+
+
+# VIEW TIME SLOTS
+@app.route("/owner/manage-workspace/<int:workspace_id>/time-slots")
+def owner_manage_time_slots(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT id, workspace_name, location
+            FROM workspaces
+            WHERE id = ? AND owner_id = ?
+        """, (workspace_id, session["user_id"])).fetchone()
+
+        if workspace is None:
+            return "Workspace not found or not assigned to you", 404
+
+        # Add the existing four default slots for older workspaces
+        existing_slots = conn.execute("""
+            SELECT COUNT(*) AS total
+            FROM workspace_time_slots
+            WHERE workspace_id = ?
+        """, (workspace_id,)).fetchone()["total"]
+
+        if existing_slots == 0:
+            default_slots = [
+                ("09:00", "12:00"),
+                ("12:00", "15:00"),
+                ("15:00", "18:00"),
+                ("18:00", "21:00")
+            ]
+
+            for start_time, end_time in default_slots:
+                conn.execute("""
+                    INSERT INTO workspace_time_slots (
+                        workspace_id, start_time, end_time, is_active
+                    )
+                    VALUES (?, ?, ?, 1)
+                """, (workspace_id, start_time, end_time))
+
+            conn.commit()
+
+        slots = conn.execute("""
+            SELECT id, start_time, end_time, is_active
+            FROM workspace_time_slots
+            WHERE workspace_id = ?
+            ORDER BY start_time
+        """, (workspace_id,)).fetchall()
+
+        return render_template(
+            "owner_manage_time_slots.html",
+            workspace=workspace,
+            slots=slots
+        )
+
+    finally:
+        conn.close()
+
+
+# ADD TIME SLOT
+@app.route(
+    "/owner/manage-workspace/<int:workspace_id>/time-slots/add",
+    methods=["POST"]
+)
+def owner_add_time_slot(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    start_time = request.form.get("start_time", "").strip()
+    end_time = request.form.get("end_time", "").strip()
+
+    try:
+        start = datetime.strptime(start_time, "%H:%M")
+        end = datetime.strptime(end_time, "%H:%M")
+
+        if end <= start:
+            flash("End time must be later than start time.")
+            return redirect(url_for(
+                "owner_manage_time_slots", workspace_id=workspace_id
+            ))
+
+    except ValueError:
+        flash("Please enter valid start and end times.")
+        return redirect(url_for(
+            "owner_manage_time_slots", workspace_id=workspace_id
+        ))
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT id FROM workspaces
+            WHERE id = ? AND owner_id = ?
+        """, (workspace_id, session["user_id"])).fetchone()
+
+        if workspace is None:
+            return "Workspace not found or not assigned to you", 404
+
+        if time_slot_overlaps(conn, workspace_id, start_time, end_time):
+            flash("This time slot overlaps an existing active time slot.")
+        else:
+            conn.execute("""
+                INSERT INTO workspace_time_slots (
+                    workspace_id, start_time, end_time, is_active
+                )
+                VALUES (?, ?, ?, 1)
+            """, (workspace_id, start_time, end_time))
+
+            conn.commit()
+            flash("Time slot added successfully.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_time_slots", workspace_id=workspace_id
+    ))
+
+
+# EDIT TIME SLOT
+@app.route(
+    "/owner/manage-workspace/<int:workspace_id>/time-slots/update/<int:slot_id>",
+    methods=["POST"]
+)
+def owner_update_time_slot(workspace_id, slot_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    start_time = request.form.get("start_time", "").strip()
+    end_time = request.form.get("end_time", "").strip()
+
+    try:
+        start = datetime.strptime(start_time, "%H:%M")
+        end = datetime.strptime(end_time, "%H:%M")
+
+        if end <= start:
+            flash("End time must be later than start time.")
+            return redirect(url_for(
+                "owner_manage_time_slots", workspace_id=workspace_id
+            ))
+
+    except ValueError:
+        flash("Please enter valid start and end times.")
+        return redirect(url_for(
+            "owner_manage_time_slots", workspace_id=workspace_id
+        ))
+
+    conn = connect_db()
+
+    try:
+        slot = conn.execute("""
+            SELECT ts.*
+            FROM workspace_time_slots ts
+            JOIN workspaces w ON w.id = ts.workspace_id
+            WHERE ts.id = ?
+              AND ts.workspace_id = ?
+              AND w.owner_id = ?
+        """, (slot_id, workspace_id, session["user_id"])).fetchone()
+
+        if slot is None:
+            return "Time slot not found or not assigned to you", 404
+
+        old_label = (
+            f"{format_slot_time(slot['start_time'])} - "
+            f"{format_slot_time(slot['end_time'])}"
+        )
+
+        # Preserve the time of existing active bookings
+        existing_bookings = conn.execute("""
+            SELECT COUNT(*) AS total
+            FROM bookings b
+            JOIN seats s ON s.id = b.seat_id
+            WHERE s.workspace_id = ?
+              AND b.time_slot = ?
+              AND b.status = 'Booked'
+        """, (workspace_id, old_label)).fetchone()["total"]
+
+        if existing_bookings:
+            flash(
+                "This slot has active bookings. It cannot be edited "
+                "until those bookings are no longer active."
+            )
+
+        elif slot["is_active"] and time_slot_overlaps(
+            conn, workspace_id, start_time, end_time, slot_id
+        ):
+            flash("This time slot overlaps another active time slot.")
+
+        else:
+            conn.execute("""
+                UPDATE workspace_time_slots
+                SET start_time = ?, end_time = ?
+                WHERE id = ? AND workspace_id = ?
+            """, (start_time, end_time, slot_id, workspace_id))
+
+            conn.commit()
+            flash("Time slot updated successfully.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_time_slots", workspace_id=workspace_id
+    ))
+
+
+# DEACTIVATE TIME SLOT
+@app.route(
+    "/owner/manage-workspace/<int:workspace_id>/time-slots/deactivate/<int:slot_id>",
+    methods=["POST"]
+)
+def owner_deactivate_time_slot(workspace_id, slot_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        slot = conn.execute("""
+            SELECT ts.id
+            FROM workspace_time_slots ts
+            JOIN workspaces w ON w.id = ts.workspace_id
+            WHERE ts.id = ?
+              AND ts.workspace_id = ?
+              AND w.owner_id = ?
+        """, (slot_id, workspace_id, session["user_id"])).fetchone()
+
+        if slot is None:
+            return "Time slot not found or not assigned to you", 404
+
+        conn.execute("""
+            UPDATE workspace_time_slots
+            SET is_active = 0
+            WHERE id = ? AND workspace_id = ?
+        """, (slot_id, workspace_id))
+
+        conn.commit()
+        flash("Time slot deactivated successfully.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_time_slots", workspace_id=workspace_id
+    ))
+
+
+# ACTIVATE TIME SLOT
+@app.route(
+    "/owner/manage-workspace/<int:workspace_id>/time-slots/activate/<int:slot_id>",
+    methods=["POST"]
+)
+def owner_activate_time_slot(workspace_id, slot_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        slot = conn.execute("""
+            SELECT ts.*
+            FROM workspace_time_slots ts
+            JOIN workspaces w ON w.id = ts.workspace_id
+            WHERE ts.id = ?
+              AND ts.workspace_id = ?
+              AND w.owner_id = ?
+        """, (slot_id, workspace_id, session["user_id"])).fetchone()
+
+        if slot is None:
+            return "Time slot not found or not assigned to you", 404
+
+        if time_slot_overlaps(
+            conn, workspace_id,
+            slot["start_time"], slot["end_time"], slot_id
+        ):
+            flash("This slot overlaps another active time slot.")
+        else:
+            conn.execute("""
+                UPDATE workspace_time_slots
+                SET is_active = 1
+                WHERE id = ? AND workspace_id = ?
+            """, (slot_id, workspace_id))
+
+            conn.commit()
+            flash("Time slot activated successfully.")
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_time_slots", workspace_id=workspace_id
+    ))
 
 # ---------------- ERROR HANDLERS ----------------
 

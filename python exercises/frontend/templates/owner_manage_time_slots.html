@@ -1,0 +1,362 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Time Slot Management | Book My Seat</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            background: #f4f6fa;
+            color: #26334a;
+        }
+
+        header {
+            background: #14213d;
+            color: white;
+            padding: 22px 30px;
+        }
+
+        header h2 {
+            margin: 0;
+        }
+
+        header p {
+            color: #dbe5f3;
+        }
+
+        .container {
+            padding: 30px;
+            max-width: 1150px;
+            margin: auto;
+        }
+
+        .back {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: #2865c7;
+            text-decoration: none;
+        }
+
+        .panel {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 22px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+        }
+
+        h3 {
+            color: #193b63;
+            margin-top: 0;
+        }
+
+        .add-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr auto;
+            gap: 18px;
+            align-items: end;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        input[type="time"] {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #ccd4df;
+            border-radius: 7px;
+        }
+
+        button {
+            border: none;
+            background: #2865c7;
+            color: white;
+            padding: 11px 15px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #193b63;
+        }
+
+        .danger {
+            background: #c0392b;
+        }
+
+        .danger:hover {
+            background: #922b21;
+        }
+
+        .success {
+            background: #16834a;
+        }
+
+        .success:hover {
+            background: #116638;
+        }
+
+        .table-wrapper {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 750px;
+        }
+
+        th, td {
+            padding: 16px 12px;
+            border-bottom: 1px solid #e5eaf0;
+            text-align: left;
+            vertical-align: middle;
+        }
+
+        th {
+            background: #edf2f8;
+            color: #193b63;
+        }
+
+        td input {
+            max-width: 180px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 7px 13px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .active {
+            background: #e0f5e9;
+            color: #16834a;
+        }
+
+        .inactive {
+            background: #fee9e7;
+            color: #c0392b;
+        }
+
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .actions form {
+            margin: 0;
+        }
+
+        .flash {
+            padding: 12px;
+            background: #e8f2ff;
+            border-radius: 7px;
+            margin-bottom: 15px;
+        }
+
+        @media(max-width: 650px) {
+            .container {
+                padding: 15px;
+            }
+
+            .add-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>🕒 Time Slot Management</h2>
+    <p>{{ workspace["workspace_name"] }} — {{ workspace["location"] }}</p>
+</header>
+
+<div class="container">
+
+    <a class="back"
+       href="{{ url_for('owner_manage_workspace', workspace_id=workspace['id']) }}">
+        ← Back to Manage Workspace
+    </a>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <div class="flash">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <!-- ADD NEW TIME SLOT -->
+
+    <div class="panel">
+
+        <h3>Add New Time Slot</h3>
+
+        <form method="POST"
+              action="{{ url_for('owner_add_time_slot', workspace_id=workspace['id']) }}">
+
+            <div class="add-grid">
+
+                <div>
+                    <label>Start Time</label>
+                    <input type="time" name="start_time" required>
+                </div>
+
+                <div>
+                    <label>End Time</label>
+                    <input type="time" name="end_time" required>
+                </div>
+
+                <div>
+                    <button type="submit">+ Add Time Slot</button>
+                </div>
+
+            </div>
+        </form>
+
+    </div>
+
+    <!-- EXISTING TIME SLOTS -->
+
+    <div class="panel">
+
+        <h3>Existing Time Slots</h3>
+
+        {% if slots %}
+
+        <div class="table-wrapper">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Start Time</th>
+                        <th>End Time</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for slot in slots %}
+
+                    <tr>
+
+                        <td>
+                            <input
+                                type="time"
+                                name="start_time"
+                                value="{{ slot['start_time'] }}"
+                                form="update-form-{{ slot['id'] }}"
+                                required>
+                        </td>
+
+                        <td>
+                            <input
+                                type="time"
+                                name="end_time"
+                                value="{{ slot['end_time'] }}"
+                                form="update-form-{{ slot['id'] }}"
+                                required>
+                        </td>
+
+                        <td>
+                            {% if slot['is_active'] %}
+                                <span class="status active">Active</span>
+                            {% else %}
+                                <span class="status inactive">Inactive</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+
+                            <div class="actions">
+
+                                <form
+                                    id="update-form-{{ slot['id'] }}"
+                                    method="POST"
+                                    action="{{ url_for('owner_update_time_slot',
+                                    workspace_id=workspace['id'],
+                                    slot_id=slot['id']) }}">
+
+                                    <button type="submit">
+                                        Save Changes
+                                    </button>
+
+                                </form>
+
+                                {% if slot['is_active'] %}
+
+                                <form
+                                    method="POST"
+                                    action="{{ url_for('owner_deactivate_time_slot',
+                                    workspace_id=workspace['id'],
+                                    slot_id=slot['id']) }}">
+
+                                    <button type="submit" class="danger">
+                                        Deactivate
+                                    </button>
+
+                                </form>
+
+                                {% else %}
+
+                                <form
+                                    method="POST"
+                                    action="{{ url_for('owner_activate_time_slot',
+                                    workspace_id=workspace['id'],
+                                    slot_id=slot['id']) }}">
+
+                                    <button type="submit" class="success">
+                                        Activate
+                                    </button>
+
+                                </form>
+
+                                {% endif %}
+
+                            </div>
+
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+            <p>No time slots have been added for this workspace yet.</p>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+</body>
+</html>

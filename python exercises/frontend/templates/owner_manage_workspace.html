@@ -1,0 +1,155 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Manage Workspace | Book My Seat</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            background: #f4f6fa;
+            color: #26334a;
+        }
+
+        .header {
+            background: #14213d;
+            color: white;
+            padding: 22px 30px;
+        }
+
+        .container {
+            padding: 30px;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: #2865c7;
+            text-decoration: none;
+        }
+
+        .workspace-info {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+        }
+
+        .workspace-info h2 {
+            color: #193b63;
+            margin-top: 0;
+        }
+
+        .management-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 20px;
+        }
+
+        .management-card {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            border-left: 5px solid #2865c7;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+        }
+
+        .management-card h3 {
+            color: #193b63;
+        }
+
+        .management-card p {
+            color: #64748b;
+            line-height: 1.5;
+        }
+
+        .manage-btn {
+            display: inline-block;
+            background: #2865c7;
+            color: white;
+            padding: 10px 16px;
+            border-radius: 7px;
+            text-decoration: none;
+            margin-top: 10px;
+        }
+
+        .manage-btn:hover {
+            background: #193b63;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="header">
+    <h2>🏢 Book My Seat - Workspace Management</h2>
+</div>
+
+<div class="container">
+
+    <a href="{{ url_for('owner_manage_workspaces') }}" class="back-link">
+        ← Back to Manage My Workspaces
+    </a>
+
+    <div class="workspace-info">
+        <h2>{{ workspace["workspace_name"] }}</h2>
+
+        <p>
+            <strong>Workspace ID:</strong>
+            {{ workspace["id"] }}
+        </p>
+
+        <p>
+            <strong>Location:</strong>
+            {{ workspace["location"] }}
+        </p>
+    </div>
+
+    <div class="management-grid">
+
+        <div class="management-card">
+            <h3>🪑 Seat Management</h3>
+            <p>Add, edit, activate and deactivate seats in this workspace.</p>
+            <a href="{{ url_for('owner_manage_seats', workspace_id=workspace['id']) }}"
+                class="manage-btn">
+                Manage Seats
+            </a>
+        </div>
+
+        <div class="management-card">
+            <h3>🕒 Time Slot Management</h3>
+            <p>Manage the available booking time slots for this workspace.</p>
+            <a href="{{ url_for('owner_manage_time_slots', workspace_id=workspace['id']) }}"
+                class="manage-btn">
+                    Manage Time Slots
+            </a>
+        </div>
+
+        <div class="management-card">
+            <h3>📅 Booking Date Management</h3>
+            <p>Control the dates on which users can book seats.</p>
+            <a href="#" class="manage-btn">Manage Dates</a>
+        </div>
+
+        <div class="management-card">
+            <h3>📋 Booking Management</h3>
+            <p>View and manage bookings made in this workspace.</p>
+            <a href="#" class="manage-btn">Manage Bookings</a>
+        </div>
+
+    </div>
+
+</div>
+
+</body>
+</html>
+
