@@ -1,0 +1,289 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Booking Date Management | Book My Seat</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            font-family: Arial, sans-serif;
+            background: #f1f5fb;
+            color: #26364a;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: auto;
+        }
+
+        .header {
+            background: #102d59;
+            color: white;
+            padding: 25px 30px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+        }
+
+        .header h2 {
+            margin: 0 0 8px;
+        }
+
+        .header p {
+            margin: 0;
+            color: #dce7f5;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: #1769aa;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+        }
+
+        h3 {
+            margin-top: 0;
+            color: #102d59;
+        }
+
+        input[type="date"] {
+            padding: 12px;
+            border: 1px solid #ccd5e0;
+            border-radius: 6px;
+            width: 250px;
+            max-width: 100%;
+        }
+
+        button {
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            color: white;
+        }
+
+        .add-btn {
+            background: #1769aa;
+            margin-left: 8px;
+        }
+
+        .edit-btn {
+            background: #1769aa;
+        }
+
+        .activate-btn {
+            background: #16834a;
+        }
+
+        .deactivate-btn {
+            background: #c0392b;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 650px;
+        }
+
+        th, td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #e5eaf0;
+        }
+
+        th {
+            background: #edf3fa;
+            color: #102d59;
+        }
+
+        .status {
+            font-weight: bold;
+        }
+
+        .active {
+            color: #16834a;
+        }
+
+        .inactive {
+            color: #c0392b;
+        }
+
+        .actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .actions form {
+            display: inline;
+        }
+
+        .message {
+            padding: 12px 15px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            background: #e7f1ff;
+            color: #174a7c;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 25px;
+            color: #687789;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 15px;
+            }
+
+            .add-btn {
+                margin: 10px 0 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <a class="back-link"
+       href="{{ url_for('owner_manage_workspace', workspace_id=workspace['id']) }}">
+        ← Back to Workspace Management
+    </a>
+
+    <div class="header">
+        <h2>Booking Date Management</h2>
+        <p>Manage the dates available for seat booking.</p>
+        <p>Workspace: {{ workspace['workspace_name'] }}</p>
+    </div>
+
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="card">
+        <h3>Add Booking Date</h3>
+
+        <form method="POST"
+              action="{{ url_for('owner_add_booking_date', workspace_id=workspace['id']) }}">
+
+            <input type="date"
+                   name="booking_date"
+                   min="{{ today }}"
+                   required>
+
+            <button type="submit" class="add-btn">Add Date</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>Manage Available Booking Dates</h3>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Booking Date</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                {% for date in booking_dates %}
+                    <tr>
+                        <td>
+                            <form method="POST"
+                                  action="{{ url_for('owner_update_booking_date',
+                                                     workspace_id=workspace['id'],
+                                                     date_id=date['id']) }}"
+                                  class="actions">
+
+                                <input type="date"
+                                       name="booking_date"
+                                       value="{{ date['booking_date'] }}"
+                                       required>
+
+                                <button type="submit" class="edit-btn">
+                                    Update
+                                </button>
+                            </form>
+                        </td>
+
+                        <td>
+                            {% if date['is_active'] %}
+                                <span class="status active">Active</span>
+                            {% else %}
+                                <span class="status inactive">Inactive</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <div class="actions">
+                                {% if date['is_active'] %}
+                                    <form method="POST"
+                                          action="{{ url_for('owner_deactivate_booking_date',
+                                                             workspace_id=workspace['id'],
+                                                             date_id=date['id']) }}"
+                                          onsubmit="return confirm('Deactivate this booking date?');">
+
+                                        <button type="submit" class="deactivate-btn">
+                                            Deactivate
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <form method="POST"
+                                          action="{{ url_for('owner_activate_booking_date',
+                                                             workspace_id=workspace['id'],
+                                                             date_id=date['id']) }}">
+
+                                        <button type="submit" class="activate-btn">
+                                            Activate
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="3" class="empty">
+                            No booking dates added yet.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+</body>
+</html>

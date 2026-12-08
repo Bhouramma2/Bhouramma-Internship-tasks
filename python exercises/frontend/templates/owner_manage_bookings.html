@@ -1,0 +1,269 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Booking Management</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            font-family: Arial, sans-serif;
+            background: #f1f5fb;
+            color: #26364a;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: auto;
+        }
+
+        h1 { color: #102d59; }
+
+        .subtitle { color: #64748b; }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin: 25px 0;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px #0000000d;
+        }
+
+        .card h3 {
+            margin: 0 0 10px;
+            color: #64748b;
+            font-size: 14px;
+        }
+
+        .card p {
+            margin: 0;
+            font-size: 26px;
+            font-weight: bold;
+            color: #102d59;
+        }
+
+        .filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        input, select, button {
+            padding: 11px;
+            border: 1px solid #ccd5e2;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        button {
+            background: #1769aa;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        .table-box {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 850px;
+        }
+
+        th, td {
+            padding: 13px;
+            text-align: left;
+            border-bottom: 1px solid #e5eaf1;
+        }
+
+        th {
+            background: #102d59;
+            color: white;
+        }
+
+        .status {
+            padding: 6px 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .booked { background: #dcfce7; color: #166534; }
+        .cancelled { background: #fee2e2; color: #991b1b; }
+        .completed { background: #dbeafe; color: #1e40af; }
+
+        .cancel-btn {
+            background: #dc3545;
+            padding: 8px 12px;
+        }
+
+        .back {
+            display: inline-block;
+            margin-bottom: 15px;
+            color: #1769aa;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .message {
+            padding: 12px;
+            background: #e0edff;
+            border-radius: 6px;
+            margin-bottom: 15px;
+        }
+
+        @media(max-width: 700px) {
+            body { padding: 15px; }
+            .summary { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <a class="back" href="{{ url_for('owner_dashboard') }}">
+        ← Back to Dashboard
+    </a>
+
+    <h1>Booking Management</h1>
+    <p class="subtitle">
+        {{ workspace['workspace_name'] }} -
+        {{ workspace['location'] }}
+    </p>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <div class="message">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <div class="summary">
+        <div class="card">
+            <h3>Total Bookings</h3>
+            <p>{{ summary['total'] or 0 }}</p>
+        </div>
+        <div class="card">
+            <h3>Booked</h3>
+            <p>{{ summary['booked'] or 0 }}</p>
+        </div>
+        <div class="card">
+            <h3>Cancelled</h3>
+            <p>{{ summary['cancelled'] or 0 }}</p>
+        </div>
+        <div class="card">
+            <h3>Completed</h3>
+            <p>{{ summary['completed'] or 0 }}</p>
+        </div>
+    </div>
+
+    <form method="GET" class="filters">
+        <input
+            type="text"
+            name="search"
+            placeholder="Search name, email or seat"
+            value="{{ search }}"
+        >
+
+        <input
+            type="date"
+            name="booking_date"
+            value="{{ booking_date }}"
+        >
+
+        <select name="status">
+            <option value="">All Statuses</option>
+            <option value="Booked" {% if status == 'Booked' %}selected{% endif %}>Booked</option>
+            <option value="Cancelled" {% if status == 'Cancelled' %}selected{% endif %}>Cancelled</option>
+            <option value="Completed" {% if status == 'Completed' %}selected{% endif %}>Completed</option>
+        </select>
+
+        <button type="submit">Apply Filters</button>
+        <a href="{{ url_for('owner_manage_bookings', workspace_id=workspace['id']) }}">
+            <button type="button">Reset</button>
+        </a>
+    </form>
+
+    <div class="table-box">
+        <h3>Workspace Bookings</h3>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Booking ID</th>
+                    <th>User Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Seat</th>
+                    <th>Date</th>
+                    <th>Time Slot</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for booking in bookings %}
+                <tr>
+                    <td>#{{ booking['booking_id'] }}</td>
+                    <td>{{ booking['name'] }}</td>
+                    <td>{{ booking['email'] }}</td>
+                    <td>{{ booking['phone_number'] }}</td>
+                    <td>{{ booking['seat_number'] }}</td>
+                    <td>{{ booking['booking_date'] }}</td>
+                    <td>{{ booking['time_slot'] }}</td>
+                    <td>
+                        <span class="status
+                            {% if booking['status'] == 'Booked' %}booked
+                            {% elif booking['status'] == 'Cancelled' %}cancelled
+                            {% else %}completed{% endif %}">
+                            {{ booking['status'] }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if booking['status'] == 'Booked' %}
+                        <form method="POST"
+                              action="{{ url_for('owner_cancel_booking',
+                                  booking_id=booking['booking_id'],
+                                  workspace_id=workspace['id']) }}"
+                              onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                            <button type="submit" class="cancel-btn">
+                                Cancel
+                            </button>
+                        </form>
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" style="text-align:center;">
+                        No bookings found.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+</div>
+</body>
+</html>
