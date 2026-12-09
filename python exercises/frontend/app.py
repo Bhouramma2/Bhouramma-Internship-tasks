@@ -292,6 +292,29 @@ def create_table():
             ADD COLUMN owner_id INTEGER
         """)
 
+    
+    # CREATE WORKSPACE LOCATIONS TABLE
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS workspace_locations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            workspace_id INTEGER NOT NULL,
+            location TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            FOREIGN KEY (workspace_id)
+                REFERENCES workspaces(id)
+                ON DELETE CASCADE
+        )
+    """)
+
+    # ADD SELECTED LOCATION COLUMN IF NOT EXISTS
+    cursor.execute("PRAGMA table_info(bookings)")
+    booking_columns = [row["name"] for row in cursor.fetchall()]
+
+    if "selected_location" not in booking_columns:
+        cursor.execute("""
+            ALTER TABLE bookings
+            ADD COLUMN selected_location TEXT
+        """)
 
     conn.commit()
     conn.close()
@@ -767,7 +790,6 @@ def delete_workspace(workspace_id):
     return redirect(url_for("admin_workspaces"))
 
 
-# ---------------- WORKSPACES ----------------
 
 # ---------------- WORKSPACES ----------------
 
@@ -839,11 +861,14 @@ def workspaces():
             row["booking_date"] for row in active_dates
         ]
 
-        # DISPLAY ALL ACTIVE WORKSPACES
-        # DO NOT HIDE WORKSPACES BASED ON BOOKING DATES
+        # DISPLAY ACTIVE WORKSPACES AND THEIR ADDITIONAL LOCATIONS
         workspace_list = conn.execute(f"""
             SELECT
                 w.*,
+
+                GROUP_CONCAT(
+                    DISTINCT wl.location
+                ) AS additional_locations,
 
                 COUNT(DISTINCT s.id) AS total_seats,
 
@@ -857,6 +882,10 @@ def workspaces():
                 END) AS available_seats
 
             FROM workspaces w
+
+            LEFT JOIN workspace_locations wl
+                ON w.id = wl.workspace_id
+                AND wl.is_active = 1
 
             LEFT JOIN seats s
                 ON w.id = s.workspace_id
@@ -872,6 +901,13 @@ def workspaces():
               AND (
                     w.workspace_name LIKE ?
                     OR w.location LIKE ?
+                    OR EXISTS (
+                        SELECT 1
+                        FROM workspace_locations search_locations
+                        WHERE search_locations.workspace_id = w.id
+                          AND search_locations.is_active = 1
+                          AND search_locations.location LIKE ?
+                    )
               )
 
             GROUP BY w.id
@@ -880,6 +916,7 @@ def workspaces():
         """, (
             *selected_dates,
             database_time_slot,
+            f"%{search}%",
             f"%{search}%",
             f"%{search}%"
         )).fetchall()
@@ -922,6 +959,7 @@ def workspace_details(workspace_id):
         return redirect(url_for("workspaces"))
 
     return render_template("workspace_details.html", workspace=workspace)
+
 
 
 # ---------------- DISPLAY SEATS ----------------
@@ -971,6 +1009,30 @@ def display_seats(workspace_id):
         if workspace is None:
             flash("Workspace not found.")
             return redirect(url_for("workspaces"))
+
+        # GET AND VALIDATE SELECTED LOCATION
+        main_location = (workspace["location"] or "").strip()
+
+        selected_location = request.args.get(
+            "selected_location",
+            main_location
+        ).strip()
+
+        additional_locations = conn.execute("""
+            SELECT location
+            FROM workspace_locations
+            WHERE workspace_id = ? AND is_active = 1
+        """, (workspace_id,)).fetchall()
+
+        valid_locations = [main_location]
+
+        valid_locations.extend(
+            (row["location"] or "").strip()
+            for row in additional_locations
+        )
+
+        if selected_location not in valid_locations:
+            selected_location = main_location
 
         # Fetch active time slots for this workspace only
         slot_rows = conn.execute("""
@@ -1042,6 +1104,7 @@ def display_seats(workspace_id):
         return render_template(
             "seats.html",
             workspace=workspace,
+            selected_location=selected_location,
             seats=seats,
             total_seats=total_seats,
             available_seats=available_seats,
@@ -1064,6 +1127,7 @@ def display_seats(workspace_id):
         conn.close()
 
 
+
 # ---------------- BOOKING DETAILS PAGE ----------------
 
 @app.route("/booking-details/<int:seat_id>")
@@ -1076,6 +1140,10 @@ def booking_details(seat_id):
     today_string = today.strftime("%Y-%m-%d")
 
     selected_dates = []
+    selected_location = request.args.get(
+        "selected_location", ""
+    ).strip()
+
     raw_dates = request.args.get("selected_dates", "")
 
     for value in raw_dates.split(","):
@@ -1116,11 +1184,38 @@ def booking_details(seat_id):
             flash("Seat not found or inactive.")
             return redirect(url_for("workspaces"))
 
+        # GET AND VALIDATE SELECTED LOCATION
+        main_location = (seat["location"] or "").strip()
+
+        if not selected_location:
+            selected_location = main_location
+
+        valid_locations = conn.execute("""
+            SELECT location
+            FROM workspace_locations
+            WHERE workspace_id = ? AND is_active = 1
+        """, (seat["workspace_id"],)).fetchall()
+
+        allowed_locations = [main_location]
+
+        allowed_locations.extend(
+            (row["location"] or "").strip()
+            for row in valid_locations
+        )
+
+        if selected_location not in allowed_locations:
+            selected_location = main_location
+
+        # GET LOGGED-IN USER DETAILS
         user = conn.execute("""
             SELECT name, email
             FROM users
             WHERE id = ?
         """, (session["user_id"],)).fetchone()
+
+        if user is None:
+            flash("User details not found. Please log in again.")
+            return redirect(url_for("login"))
 
         # Fetch active slots for this workspace
         slot_rows = conn.execute("""
@@ -1146,7 +1241,9 @@ def booking_details(seat_id):
                 f"{start_time} - {end_time}"
             )
 
-        selected_time = request.args.get("time_slot", "").strip()
+        selected_time = request.args.get(
+            "time_slot", ""
+        ).strip()
 
         if selected_time not in time_slots:
             selected_time = time_slots[0] if time_slots else ""
@@ -1157,6 +1254,7 @@ def booking_details(seat_id):
         return render_template(
             "booking_details.html",
             seat=seat,
+            selected_location=selected_location,
             user=user,
             today=today_string,
             selected_date=selected_date,
@@ -1174,7 +1272,6 @@ def booking_details(seat_id):
     finally:
         conn.close()
 
-
 # ---------------- BOOK SEAT ----------------
 
 @app.route("/book-seat/<int:seat_id>", methods=["POST"])
@@ -1187,7 +1284,7 @@ def book_seat(seat_id):
     email = request.form.get("email", "").strip()
     phone_number = request.form.get("phone_number", "").strip()
     time_slot = request.form.get("time_slot", "").strip()
-
+    selected_location = request.form.get("selected_location", "").strip()
     today = datetime.now().date()
 
     if not all([name, email, phone_number, time_slot]):
@@ -1271,6 +1368,31 @@ def book_seat(seat_id):
 
         workspace_id = seat["workspace_id"]
 
+        workspace = conn.execute("""
+            SELECT location
+            FROM workspaces
+            WHERE id = ?
+        """, (workspace_id,)).fetchone()
+
+        additional_locations = conn.execute("""
+            SELECT location
+            FROM workspace_locations
+            WHERE workspace_id = ? AND is_active = 1
+        """, (workspace_id,)).fetchall()
+
+        valid_locations = [workspace["location"]]
+        valid_locations.extend(
+            row["location"] for row in additional_locations
+        )
+
+        if not selected_location:
+            selected_location = workspace["location"]
+
+        if selected_location not in valid_locations:
+            conn.rollback()
+            flash("Please select a valid workspace location.")
+            return redirect(url_for("workspaces"))
+
         # CHECK OWNER-APPROVED BOOKING DATES
         active_dates = conn.execute("""
             SELECT booking_date
@@ -1353,9 +1475,9 @@ def book_seat(seat_id):
             cursor = conn.execute("""
                 INSERT INTO bookings (
                     user_id, seat_id, booking_date, time_slot,
-                    status, name, email, phone_number
+                    status, name, email, phone_number, selected_location
                 )
-                VALUES (?, ?, ?, ?, 'Booked', ?, ?, ?)
+                VALUES (?, ?, ?, ?, 'Booked', ?, ?, ?, ?)
             """, (
                 session["user_id"],
                 seat_id,
@@ -1363,7 +1485,8 @@ def book_seat(seat_id):
                 time_slot,
                 name,
                 email,
-                phone_number
+                phone_number,
+                selected_location
             ))
 
             booking_id = cursor.lastrowid
@@ -1376,11 +1499,12 @@ def book_seat(seat_id):
                     b.phone_number,
                     b.booking_date,
                     b.time_slot,
+                    b.time_slot,
                     b.status,
                     s.seat_number,
                     s.workspace_id,
                     w.workspace_name,
-                    w.location
+                    b.selected_location AS location
                 FROM bookings b
                 JOIN seats s ON b.seat_id = s.id
                 JOIN workspaces w ON s.workspace_id = w.id
@@ -1633,6 +1757,7 @@ def check_out(booking_id):
 
     return redirect(url_for("my_bookings"))
 
+
 # ---------------- MY BOOKINGS ----------------
 
 @app.route("/my-bookings")
@@ -1657,7 +1782,7 @@ def my_bookings():
                 b.check_out_time,
                 s.seat_number,
                 w.workspace_name,
-                w.location
+                COALESCE(NULLIF(b.selected_location, ''), w.location) AS location
             FROM bookings b
             JOIN seats s ON b.seat_id = s.id
             JOIN workspaces w ON s.workspace_id = w.id
@@ -1746,7 +1871,7 @@ def download_booking_pdf(booking_id):
                 b.status,
                 s.seat_number,
                 w.workspace_name,
-                w.location
+                COALESCE(NULLIF(b.selected_location, ''), w.location) AS location
             FROM bookings b
             JOIN seats s ON b.seat_id = s.id
             JOIN workspaces w ON s.workspace_id = w.id
@@ -2201,8 +2326,6 @@ def admin_owner_assignment():
         owners=owners
     )
 
-
-
 # ---------------- ASSIGN OWNER TO WORKSPACE ----------------
 
 @app.route("/admin/assign-owner/<int:workspace_id>", methods=["POST"])
@@ -2245,6 +2368,22 @@ def assign_workspace_owner(workspace_id):
             flash("Workspace not found.")
             return redirect(url_for("admin_owner_assignment"))
 
+        # CHECK WHETHER OWNER IS ALREADY ASSIGNED
+        existing_assignment = conn.execute("""
+            SELECT id
+            FROM workspaces
+            WHERE owner_id = ?
+              AND id != ?
+        """, (int(owner_id), workspace_id)).fetchone()
+
+        if existing_assignment:
+            flash(
+                "Owner Assignment Restricted: This owner is already assigned to another workspace. Please select a different owner.",
+                "error"
+            )
+            return redirect(url_for("admin_owner_assignment"))
+        
+        # ASSIGN OWNER TO WORKSPACE
         conn.execute("""
             UPDATE workspaces
             SET owner_id = ?
@@ -2253,7 +2392,10 @@ def assign_workspace_owner(workspace_id):
 
         conn.commit()
 
-        flash("Owner assigned to workspace successfully.")
+        flash(
+            "Assignment Successful: The owner has been successfully assigned to this workspace.",
+            "success"
+        )
 
     finally:
         conn.close()
@@ -2289,6 +2431,234 @@ def owner_dashboard():
         "owner_dashboard.html",
         workspaces=workspaces
     )
+
+
+# ---------------- OWNER LOCATION MANAGEMENT ----------------
+
+@app.route("/owner/manage-locations/<int:workspace_id>")
+def owner_manage_locations(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden - Owner access only", 403
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT *
+            FROM workspaces
+            WHERE id = ? AND owner_id = ?
+        """, (workspace_id, session["user_id"])).fetchone()
+
+        if not workspace:
+            return "403 Forbidden - Workspace not assigned", 403
+
+        locations = conn.execute("""
+            SELECT *
+            FROM workspace_locations
+            WHERE workspace_id = ?
+            ORDER BY id DESC
+        """, (workspace_id,)).fetchall()
+
+    finally:
+        conn.close()
+
+    return render_template(
+        "owner_manage_locations.html",
+        workspace=workspace,
+        locations=locations
+    )
+
+
+
+# ---------------- OWNER LOCATION ACTIONS ----------------
+
+# UPDATE EXISTING WORKSPACE LOCATION
+@app.route("/owner/update-main-location/<int:workspace_id>", methods=["POST"])
+def owner_update_main_location(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden", 403
+
+    location = request.form.get("location", "").strip()
+
+    if not location:
+        return "Location cannot be empty", 400
+
+    conn = connect_db()
+
+    try:
+        result = conn.execute("""
+            UPDATE workspaces
+            SET location = ?
+            WHERE id = ? AND owner_id = ?
+        """, (location, workspace_id, session["user_id"]))
+
+        if result.rowcount == 0:
+            conn.rollback()
+            return "Workspace not assigned to this owner", 403
+
+        conn.commit()
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_locations",
+        workspace_id=workspace_id
+    ))
+
+
+# ADD NEW LOCATION
+@app.route("/owner/add-location/<int:workspace_id>", methods=["POST"])
+def owner_add_location(workspace_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden", 403
+
+    location = request.form.get("location", "").strip()
+
+    if not location:
+        return "Location cannot be empty", 400
+
+    conn = connect_db()
+
+    try:
+        workspace = conn.execute("""
+            SELECT id FROM workspaces
+            WHERE id = ? AND owner_id = ?
+        """, (workspace_id, session["user_id"])).fetchone()
+
+        if not workspace:
+            return "403 Forbidden", 403
+
+        existing = conn.execute("""
+            SELECT id FROM workspace_locations
+            WHERE workspace_id = ?
+            AND LOWER(location) = LOWER(?)
+        """, (workspace_id, location)).fetchone()
+
+        if existing:
+            return "Location already exists", 400
+
+        conn.execute("""
+            INSERT INTO workspace_locations
+            (workspace_id, location)
+            VALUES (?, ?)
+        """, (workspace_id, location))
+
+        conn.commit()
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_locations",
+        workspace_id=workspace_id
+    ))
+
+
+# EDIT ADDITIONAL LOCATION
+@app.route("/owner/edit-location/<int:location_id>", methods=["POST"])
+def owner_edit_location(location_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden", 403
+
+    location = request.form.get("location", "").strip()
+
+    if not location:
+        return "Location cannot be empty", 400
+
+    conn = connect_db()
+
+    try:
+        existing = conn.execute("""
+            SELECT workspace_id
+            FROM workspace_locations
+            WHERE id = ?
+            AND workspace_id IN (
+                SELECT id FROM workspaces
+                WHERE owner_id = ?
+            )
+        """, (location_id, session["user_id"])).fetchone()
+
+        if not existing:
+            return "403 Forbidden", 403
+
+        conn.execute("""
+            UPDATE workspace_locations
+            SET location = ?
+            WHERE id = ?
+        """, (location, location_id))
+
+        conn.commit()
+
+        workspace_id = existing["workspace_id"]
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_locations",
+        workspace_id=workspace_id
+    ))
+
+
+# DELETE ADDITIONAL LOCATION
+@app.route("/owner/delete-location/<int:location_id>", methods=["POST"])
+def owner_delete_location(location_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if session.get("user_role") != "owner":
+        return "403 Forbidden", 403
+
+    conn = connect_db()
+
+    try:
+        existing = conn.execute("""
+            SELECT workspace_id
+            FROM workspace_locations
+            WHERE id = ?
+            AND workspace_id IN (
+                SELECT id FROM workspaces
+                WHERE owner_id = ?
+            )
+        """, (location_id, session["user_id"])).fetchone()
+
+        if not existing:
+            return "403 Forbidden", 403
+
+        workspace_id = existing["workspace_id"]
+
+        conn.execute("""
+            DELETE FROM workspace_locations
+            WHERE id = ?
+        """, (location_id,))
+
+        conn.commit()
+
+    finally:
+        conn.close()
+
+    return redirect(url_for(
+        "owner_manage_locations",
+        workspace_id=workspace_id
+    ))
 
 # ---------------- OWNER MANAGE MY WORKSPACES ----------------
 
@@ -2446,7 +2816,6 @@ def admin_bookings():
 
     try:
 
-
         # Booking summary
 
         summary = conn.execute("""
@@ -2483,8 +2852,9 @@ def admin_bookings():
 
             FROM bookings b
             JOIN seats s ON b.seat_id = s.id
-            WHERE s.workspace_id = ?
-        """, (workspace_id,)).fetchone()
+            WHERE (? = '' OR s.workspace_id = ?)
+        """, (workspace_id, workspace_id)).fetchone()
+
 
 
         # Available workspaces

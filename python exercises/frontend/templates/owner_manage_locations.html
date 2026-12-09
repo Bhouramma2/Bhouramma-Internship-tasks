@@ -1,0 +1,177 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Locations | Book My Seat</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: #f1f5fb;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: 30px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+
+        h2 {
+            color: #102d59;
+        }
+
+        .location-form {
+            display: flex;
+            gap: 10px;
+            margin: 25px 0;
+        }
+
+        input {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+
+        button, .back-btn {
+            padding: 11px 18px;
+            border: none;
+            border-radius: 6px;
+            background: #1769aa;
+            color: white;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .location-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 15px;
+            margin-top: 12px;
+            background: #f4f7fc;
+            border-radius: 7px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .edit-btn {
+            background: #e69b18;
+        }
+
+        .delete-btn {
+            background: #dc3545;
+        }
+
+        .back-btn {
+            display: inline-block;
+            margin-top: 20px;
+        }
+
+        @media(max-width: 600px) {
+            .location-form, .location-item {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .actions {
+                justify-content: flex-start;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>Manage Workspace Locations</h2>
+
+    <h3>{{ workspace["workspace_name"] }}</h3>
+
+<h3>Current Workspace Location</h3>
+
+<form method="POST"
+      action="{{ url_for('owner_update_main_location', workspace_id=workspace['id']) }}"
+      class="location-form">
+
+    <input type="text"
+           name="location"
+           value="{{ workspace['location'] }}"
+           required>
+
+    <button type="submit">Update Location</button>
+</form>
+
+<h3>Add Another Location</h3>
+
+
+    <form class="location-form" method="POST"
+          action="{{ url_for('owner_add_location', workspace_id=workspace['id']) }}">
+
+        <input type="text"
+               name="location"
+               placeholder="Enter new location"
+               required>
+
+        <button type="submit">Add Location</button>
+    </form>
+
+    <h3>Available Locations</h3>
+
+    {% for location in locations %}
+    <div class="location-item">
+
+        <span>{{ location["location"] }}</span>
+
+        <div class="actions">
+
+            <form method="POST"
+                  action="{{ url_for('owner_edit_location', location_id=location['id']) }}"
+                  style="display:flex; gap:5px;">
+
+                <input type="text"
+                       name="location"
+                       value="{{ location['location'] }}"
+                       required>
+
+                <button type="submit" class="edit-btn">Update</button>
+            </form>
+
+            <form method="POST"
+                  action="{{ url_for('owner_delete_location', location_id=location['id']) }}"
+                  onsubmit="return confirm('Delete this location?');">
+
+                <button type="submit" class="delete-btn">Delete</button>
+            </form>
+
+        </div>
+
+    </div>
+    {% else %}
+        <p>No additional locations added yet.</p>
+    {% endfor %}
+
+    <a href="{{ url_for('owner_dashboard') }}" class="back-btn">
+        Back to Dashboard
+    </a>
+
+</div>
+
+</body>
+</html>
