@@ -84,7 +84,20 @@ def create_table():
             role TEXT DEFAULT 'user'
         )
     """)
+# Add rejection_reason column if it does not exist
 
+    columns = [
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(users)").fetchall()
+    ]
+
+    if "rejection_reason" not in columns:
+        conn.execute("""
+            ALTER TABLE users
+            ADD COLUMN rejection_reason TEXT
+        """)
+
+    conn.commit()
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS workspaces (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,7 +108,7 @@ def create_table():
     """)
 
 
-        # Create workspace-specific time slots table
+# Create workspace-specific time slots table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS workspace_time_slots (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -177,6 +190,16 @@ def create_table():
             FOREIGN KEY (seat_id) REFERENCES seats(id)
         )
     """)
+
+    # Add Admin/User tracking columns to bookings table
+    cursor.execute("PRAGMA table_info(bookings)")
+    columns = [row[1] for row in cursor.fetchall()]
+
+    if "check_in_by" not in columns:
+        cursor.execute("ALTER TABLE bookings ADD COLUMN check_in_by TEXT")
+
+    if "check_out_by" not in columns:
+        cursor.execute("ALTER TABLE bookings ADD COLUMN check_out_by TEXT")
 
 
     # Allow the same seat to be booked on different dates and time slots
@@ -501,8 +524,21 @@ def login():
 
                 if user["approval_status"] == "Pending":
                     flash("Your registration is pending Admin approval.")
+
                 elif user["approval_status"] == "Rejected":
-                    flash("Your operator registration has been rejected.")
+                    reason = user["rejection_reason"]
+
+                    if reason:
+                        flash(
+                            f"Your operator registration has been rejected. Reason: {reason}",
+                            "error"
+                        )
+                    else:
+                        flash(
+                            "Your operator registration has been rejected. Please contact Admin.",
+                            "error"
+                        )
+
                 else:
                     flash("Please contact Admin regarding your account.")
 
@@ -941,16 +977,19 @@ def workspaces():
 
 @app.route("/workspace/<int:workspace_id>")
 def workspace_details(workspace_id):
+
     if "user_id" not in session:
         return redirect(url_for("login"))
 
     conn = connect_db()
+
     try:
         workspace = conn.execute("""
             SELECT *
             FROM workspaces
             WHERE id = ?
         """, (workspace_id,)).fetchone()
+
     finally:
         conn.close()
 
@@ -958,9 +997,17 @@ def workspace_details(workspace_id):
         flash("Workspace not found.")
         return redirect(url_for("workspaces"))
 
-    return render_template("workspace_details.html", workspace=workspace)
+    # GET THE LOCATION SELECTED BY THE USER
+    selected_location = request.args.get(
+        "selected_location",
+        workspace["location"]
+    )
 
-
+    return render_template(
+        "workspace_details.html",
+        workspace=workspace,
+        selected_location=selected_location
+    )
 
 # ---------------- DISPLAY SEATS ----------------
 
@@ -1380,10 +1427,22 @@ def book_seat(seat_id):
             WHERE workspace_id = ? AND is_active = 1
         """, (workspace_id,)).fetchall()
 
-        valid_locations = [workspace["location"]]
+        main_location = (workspace["location"] or "").strip()
+
+        valid_locations = [main_location]
+
         valid_locations.extend(
-            row["location"] for row in additional_locations
+            (row["location"] or "").strip()
+            for row in additional_locations
         )
+
+        if not selected_location:
+            selected_location = main_location
+
+        if selected_location not in valid_locations:
+            conn.rollback()
+            flash("Please select a valid workspace location.")
+            return redirect(url_for("workspaces"))
 
         if not selected_location:
             selected_location = workspace["location"]
@@ -1436,9 +1495,12 @@ def book_seat(seat_id):
             conn.rollback()
             flash("This time slot is unavailable. Please select an active time slot.")
             return redirect(url_for(
-                "booking_details",
-                seat_id=seat_id
-            ))
+            "booking_details",
+            seat_id=seat_id,
+            selected_dates=",".join(booking_dates),
+            time_slot=time_slot,
+            selected_location=selected_location
+        ))
 
         # CHECK EVERY DATE BEFORE CREATING BOOKINGS
         for date_value in booking_dates:
@@ -1464,7 +1526,8 @@ def book_seat(seat_id):
                     "booking_details",
                     seat_id=seat_id,
                     selected_dates=",".join(booking_dates),
-                    time_slot=time_slot
+                    time_slot=time_slot,
+                    selected_location=selected_location
                 ))
 
         created_bookings = []
@@ -1647,7 +1710,7 @@ def check_in(booking_id):
 
         conn.execute("""
             UPDATE bookings
-            SET check_in_time = ?
+            SET check_in_time = ?, check_in_by = 'User'
             WHERE id = ?
         """, (check_in_time, booking_id))
 
@@ -1742,10 +1805,9 @@ def check_out(booking_id):
 
         conn.execute("""
             UPDATE bookings
-            SET check_out_time = ?
+            SET check_out_time = ?, check_out_by = 'User'
             WHERE id = ?
         """, (check_out_time, booking_id))
-
         conn.commit()
         flash("Check-out completed successfully!")
 
@@ -1869,6 +1931,8 @@ def download_booking_pdf(booking_id):
                 b.booking_date,
                 b.time_slot,
                 b.status,
+                b.check_in_time,
+                b.check_out_time,
                 s.seat_number,
                 w.workspace_name,
                 COALESCE(NULLIF(b.selected_location, ''), w.location) AS location
@@ -1885,7 +1949,7 @@ def download_booking_pdf(booking_id):
         flash("Booking not found.")
         return redirect(url_for("my_bookings"))
 
-    # Generate the QR code for this specific booking
+    # Generate QR code
     qr_code = generate_booking_qr(booking_id)
 
     qr_image_bytes = base64.b64decode(qr_code)
@@ -1915,7 +1979,7 @@ def download_booking_pdf(booking_id):
         "WORKSPACE BOOKING CONFIRMATION"
     )
 
-    # Booking status
+    # Booking Status
     status = booking["status"] or "Unknown"
 
     if status == "Booked":
@@ -1944,26 +2008,74 @@ def download_booking_pdf(booking_id):
 
     # Booking Reference
     pdf.setFillColor(HexColor("#ffffff"))
-    pdf.roundRect(40, height - 225, width - 80, 52, 10, fill=1, stroke=0)
+    pdf.roundRect(
+        40, height - 225,
+        width - 80, 52, 10,
+        fill=1, stroke=0
+    )
 
     pdf.setFillColor(HexColor("#718096"))
     pdf.setFont("Helvetica", 9)
-    pdf.drawString(60, height - 190, "BOOKING REFERENCE ID")
+    pdf.drawString(
+        60, height - 190,
+        "BOOKING REFERENCE ID"
+    )
 
     pdf.setFillColor(HexColor("#2865c7"))
     pdf.setFont("Helvetica-Bold", 17)
-    pdf.drawString(60, height - 212, f"#{booking['booking_id']}")
+    pdf.drawString(
+        60, height - 212,
+        f"#{booking['booking_id']}"
+    )
 
-    # Details Card - extended to make room for QR code
-    pdf.setFillColor(HexColor("#ffffff"))
-    pdf.roundRect(40, 105, width - 80, 490, 10, fill=1, stroke=0)
+    # QR Code Section - Immediately Below Booking Reference
+    pdf.setFillColor(HexColor("#e7f0fa"))
+    pdf.roundRect(
+        40, 490,
+        width - 80, 115, 8,
+        fill=1, stroke=0
+    )
 
-    # Personal Details
+    qr_size = 85
+
+    pdf.drawImage(
+        qr_image,
+        60, 505,
+        width=qr_size,
+        height=qr_size,
+        preserveAspectRatio=True,
+        mask="auto"
+    )
+
     pdf.setFillColor(HexColor("#142d50"))
-    pdf.setFont("Helvetica-Bold", 14)
-    pdf.drawString(60, 565, "Personal Details")
+    pdf.setFont("Helvetica-Bold", 11)
+    pdf.drawString(
+        160, 565,
+        "Booking Verification QR Code"
+    )
 
+    pdf.setFillColor(HexColor("#26334a"))
+    pdf.setFont("Helvetica", 9)
+    pdf.drawString(
+        160, 543,
+        "Scan this QR code to identify your booking."
+    )
+    pdf.drawString(
+        160, 527,
+        "You can show it to the admin for booking verification."
+    )
+
+    # Details Card
+    pdf.setFillColor(HexColor("#ffffff"))
+    pdf.roundRect(
+        40, 45,
+        width - 80, 430, 10,
+        fill=1, stroke=0
+    )
+
+    # Function to Draw Details Rows
     def draw_row(label, value, y):
+
         pdf.setFillColor(HexColor("#718096"))
         pdf.setFont("Helvetica", 10)
         pdf.drawString(65, y, label)
@@ -1972,68 +2084,49 @@ def download_booking_pdf(booking_id):
         pdf.setFont("Helvetica-Bold", 10)
         pdf.drawString(190, y, str(value or "-"))
 
-    draw_row("Name", booking["name"], 535)
-    draw_row("Email", booking["email"], 505)
-    draw_row("Phone Number", booking["phone_number"], 475)
-    draw_row("Booking Date", booking["booking_date"], 445)
+    # Personal Details
+    pdf.setFillColor(HexColor("#142d50"))
+    pdf.setFont("Helvetica-Bold", 14)
+    pdf.drawString(60, 450, "Personal Details")
+
+    draw_row("Name", booking["name"], 420)
+    draw_row("Email", booking["email"], 390)
+    draw_row("Phone Number", booking["phone_number"], 360)
+    draw_row("Booking Date", booking["booking_date"], 330)
 
     # Divider
     pdf.setStrokeColor(HexColor("#e3e9f2"))
-    pdf.line(60, 425, width - 60, 425)
+    pdf.line(60, 310, width - 60, 310)
 
     # Workspace Details
     pdf.setFillColor(HexColor("#142d50"))
     pdf.setFont("Helvetica-Bold", 14)
-    pdf.drawString(60, 395, "Workspace Details")
+    pdf.drawString(60, 280, "Workspace Details")
 
-    draw_row("Workspace", booking["workspace_name"], 365)
-    draw_row("Location", booking["location"], 335)
-    draw_row("Seat Number", booking["seat_number"], 305)
-    draw_row("Time Slot", booking["time_slot"], 275)
-    draw_row("Status", status, 245)
-
-    # Booking QR Code
-    pdf.setFillColor(HexColor("#142d50"))
-    pdf.setFont("Helvetica-Bold", 11)
-    pdf.drawCentredString(
-        width / 2, 225,
-        "BOOKING QR CODE"
-    )
-
-    qr_size = 90
-
-    pdf.drawImage(
-        qr_image,
-        (width - qr_size) / 2,
-        125,
-        width=qr_size,
-        height=qr_size,
-        preserveAspectRatio=True,
-        mask="auto"
-    )
-
-    pdf.setFillColor(HexColor("#718096"))
-    pdf.setFont("Helvetica", 8)
-    pdf.drawCentredString(
-        width / 2, 112,
-        "Scan to view your booking details"
-    )
+    draw_row("Workspace", booking["workspace_name"], 250)
+    draw_row("Location", booking["location"], 220)
+    draw_row("Seat Number", booking["seat_number"], 190)
+    draw_row("Time Slot", booking["time_slot"], 160)
+    draw_row("Status", status, 130)
+    draw_row("Check-in Time", booking["check_in_time"], 100)
+    draw_row("Check-out Time", booking["check_out_time"], 70)
 
     # Footer
     pdf.setFillColor(HexColor("#142d50"))
     pdf.setFont("Helvetica-Bold", 12)
     pdf.drawCentredString(
-        width / 2, 75,
+        width / 2, 25,
         "Thank You for Choosing Book My Seat!"
     )
 
     pdf.setFillColor(HexColor("#718096"))
     pdf.setFont("Helvetica", 9)
     pdf.drawCentredString(
-        width / 2, 55,
+        width / 2, 10,
         "We look forward to seeing you."
     )
 
+    # Save PDF
     pdf.save()
     pdf_file.seek(0)
 
@@ -2043,6 +2136,7 @@ def download_booking_pdf(booking_id):
         download_name=f"booking_{booking_id}.pdf",
         mimetype="application/pdf"
     )
+
 
 # ---------------- CANCEL BOOKING --------------------------------------
 
@@ -2195,9 +2289,16 @@ def admin_operators():
 
     try:
         operators = conn.execute("""
-            SELECT id, name, email, phone, approval_status
+            SELECT
+                id,
+                name,
+                email,
+                phone,
+                approval_status,
+                rejection_reason
             FROM users
-            WHERE role = 'operator'
+            WHERE role IN ('operator', 'owner')
+              AND approval_status IN ('Pending', 'Rejected')
             ORDER BY id DESC
         """).fetchall()
 
@@ -2208,6 +2309,7 @@ def admin_operators():
         "admin_operators.html",
         operators=operators
     )
+
 
 # ---------------- APPROVE OPERATOR ----------------
 
@@ -2256,21 +2358,28 @@ def reject_operator(operator_id):
     if session.get("user_role") != "admin":
         return "403 Forbidden - Admin access only", 403
 
+    rejection_reason = request.form.get("rejection_reason", "").strip()
+
+    if not rejection_reason:
+        flash("Please enter a rejection reason.", "error")
+        return redirect(url_for("admin_operators"))
+
     conn = connect_db()
 
     try:
         cursor = conn.execute("""
             UPDATE users
-            SET approval_status = 'Rejected'
+            SET approval_status = 'Rejected',
+                rejection_reason = ?
             WHERE id = ?
               AND role = 'operator'
-              AND approval_status IN ('Pending', 'Rejected')
-        """, (operator_id,))
+              AND approval_status = 'Pending'
+        """, (rejection_reason, operator_id))
 
         conn.commit()
 
         if cursor.rowcount > 0:
-            flash("Operator registration rejected.")
+            flash("Operator registration rejected successfully.")
         else:
             flash("Operator not found or already approved.")
 
@@ -2278,8 +2387,6 @@ def reject_operator(operator_id):
         conn.close()
 
     return redirect(url_for("admin_operators"))
-
-
 
 
 # ---------------- ADMIN OWNER ASSIGNMENT ----------------
@@ -2660,6 +2767,7 @@ def owner_delete_location(location_id):
         workspace_id=workspace_id
     ))
 
+
 # ---------------- OWNER MANAGE MY WORKSPACES ----------------
 
 @app.route("/owner/manage-workspaces")
@@ -2736,7 +2844,6 @@ def admin_qr_verification():
     return render_template("qr_verification.html")
 
 
-
 # ---------------- ADMIN BOOKING QR VERIFICATION ----------------
 
 @app.route("/admin/verify-booking/<int:reference_id>")
@@ -2760,9 +2867,13 @@ def verify_booking(reference_id):
                 b.booking_date,
                 b.time_slot,
                 b.status,
+                b.check_in_time,
+                b.check_out_time,
+                b.check_in_by,
+                b.check_out_by,
                 s.seat_number,
                 w.workspace_name AS workspace,
-                w.location
+                COALESCE(NULLIF(b.selected_location, ''), w.location) AS location
             FROM bookings b
             JOIN seats s ON b.seat_id = s.id
             JOIN workspaces w ON s.workspace_id = w.id
@@ -2785,9 +2896,12 @@ def verify_booking(reference_id):
         "seat_number": booking["seat_number"],
         "booking_date": booking["booking_date"],
         "time_slot": booking["time_slot"],
-        "status": booking["status"]
+        "status": booking["status"],
+        "check_in_time": booking["check_in_time"],
+        "check_out_time": booking["check_out_time"],
+        "checked_in_by": booking["check_in_by"] or "Not recorded",
+        "checked_out_by": booking["check_out_by"] or "Not recorded"
     })
-
 
 # ---------------- ADMIN BOOKINGS ----------------
 
@@ -2916,7 +3030,7 @@ def admin_bookings():
                 b.check_out_time,
                 s.seat_number,
                 w.workspace_name,
-                w.location
+                COALESCE(NULLIF(b.selected_location, ''), w.location) AS location
             FROM bookings b
             JOIN seats s ON b.seat_id = s.id
             JOIN workspaces w ON s.workspace_id = w.id
@@ -2986,7 +3100,7 @@ def admin_export_bookings_pdf():
                 b.check_out_time,
                 s.seat_number,
                 w.workspace_name,
-                w.location
+                COALESCE(NULLIF(b.selected_location, ''), w.location) AS location
             FROM bookings b
             JOIN seats s ON b.seat_id = s.id
             JOIN workspaces w ON s.workspace_id = w.id
@@ -3153,7 +3267,7 @@ def admin_export_bookings_pdf():
         booking_table = Table(
             table_data,
             colWidths=[
-                40, 65, 95, 55, 70, 70,
+                40, 65, 95, 75, 70, 70,
                 35, 55, 75, 55, 55, 50
             ],
             repeatRows=1
