@@ -22,17 +22,17 @@
         /* Navigation */
 
         nav {
-            height: 85px;
+            height: 65px;
             background: white;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 45px;
+            padding: 0 30px;
             box-shadow: 0 2px 8px #dce4ef;
         }
 
         .logo {
-            font-size: 27px;
+            font-size: 23px;
             font-weight: bold;
             color: #102d57;
         }
@@ -40,14 +40,15 @@
         nav a {
             text-decoration: none;
             color: #102d57;
-            margin-left: 25px;
+            margin-left: 18px;
             font-weight: 500;
+            font-size: 14px;
         }
 
         .login-btn {
             border: 2px solid #0863c9;
-            padding: 12px 20px;
-            border-radius: 15px;
+            padding: 9px 15px;
+            border-radius: 12px;
             color: #0863c9;
         }
 
@@ -55,14 +56,19 @@
 
         .main-container {
             display: flex;
-            min-height: calc(100vh - 85px);
+            width: 100%;
+            max-width: 1250px;
+            min-height: 600px;
+            margin: 25px auto;
+            padding: 0 20px;
         }
 
         /* Left Section */
 
         .left-section {
             width: 50%;
-            padding: 100px 55px;
+            min-width: 0;
+            padding: 35px;
             color: white;
             display: flex;
             flex-direction: column;
@@ -76,13 +82,13 @@
         }
 
         .left-section h1 {
-            font-size: 65px;
-            margin-bottom: 35px;
+            font-size: 43px;
+            margin-bottom: 22px;
         }
 
         .left-section h2 {
-            font-size: 38px;
-            line-height: 1.5;
+            font-size: 29px;
+            line-height: 1.4;
         }
 
         .left-section h2 span {
@@ -90,74 +96,77 @@
         }
 
         .left-section p {
-            font-size: 21px;
-            line-height: 1.5;
-            margin-top: 35px;
+            font-size: 16px;
+            line-height: 1.6;
+            margin-top: 22px;
         }
 
         .features {
             display: flex;
             justify-content: space-between;
-            margin-top: 80px;
-            gap: 15px;
+            margin-top: 45px;
+            gap: 12px;
         }
 
         .features div {
             text-align: center;
-            font-size: 15px;
+            font-size: 13px;
         }
 
         .features span {
             display: block;
-            font-size: 32px;
-            margin-bottom: 12px;
+            font-size: 27px;
+            margin-bottom: 9px;
         }
 
         /* Right Section */
 
         .right-section {
             width: 50%;
+            min-width: 0;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 30px;
+            padding: 20px;
         }
 
         .register-card {
             width: 100%;
-            max-width: 700px;
+            max-width: 480px;
             background: white;
-            padding: 35px 40px;
-            border-radius: 22px;
+            padding: 25px 30px;
+            border-radius: 18px;
             box-shadow: 0 8px 25px rgba(0,0,0,0.10);
         }
 
         .register-card h1 {
-            font-size: 34px;
-            margin-bottom: 8px;
+            font-size: 27px;
+            margin-bottom: 7px;
         }
 
         .subtitle {
             color: #566780;
-            margin-bottom: 30px;
+            font-size: 13px;
+            margin-bottom: 20px;
         }
 
         .form-group {
-            margin-bottom: 19px;
+            margin-bottom: 13px;
         }
 
         .form-group label {
             display: block;
             font-weight: bold;
-            margin-bottom: 8px;
+            font-size: 13px;
+            margin-bottom: 6px;
         }
 
         .form-group input {
             width: 100%;
-            padding: 14px;
+            padding: 10px 12px;
             border: 1px solid #cbd5e1;
-            border-radius: 10px;
-            font-size: 15px;
+            border-radius: 8px;
+            font-size: 13px;
             outline: none;
         }
 
@@ -169,7 +178,7 @@
         .password-box {
             display: flex;
             border: 1px solid #cbd5e1;
-            border-radius: 10px;
+            border-radius: 8px;
             overflow: hidden;
         }
 
@@ -182,15 +191,15 @@
         .password-box button {
             background: white;
             border: none;
-            padding: 0 14px;
+            padding: 0 11px;
             cursor: pointer;
-            font-size: 19px;
+            font-size: 17px;
         }
 
         .strength {
-            height: 6px;
+            height: 5px;
             background: #e2e8f0;
-            margin-top: 8px;
+            margin-top: 6px;
             border-radius: 10px;
             overflow: hidden;
         }
@@ -202,18 +211,18 @@
         }
 
         #strengthText {
-            font-size: 12px;
-            margin-top: 5px;
+            font-size: 11px;
+            margin-top: 4px;
             color: #64748b;
         }
 
         .terms {
-            margin: 20px 0;
-            font-size: 14px;
+            margin: 14px 0;
+            font-size: 12px;
         }
 
         .terms input {
-            margin-right: 8px;
+            margin-right: 7px;
         }
 
         .terms a {
@@ -222,12 +231,12 @@
 
         .submit-btn {
             width: 100%;
-            padding: 16px;
+            padding: 12px;
             background: #0863c9;
             color: white;
             border: none;
-            border-radius: 12px;
-            font-size: 18px;
+            border-radius: 9px;
+            font-size: 15px;
             font-weight: bold;
             cursor: pointer;
         }
@@ -238,7 +247,8 @@
 
         .login-link {
             text-align: center;
-            margin-top: 25px;
+            margin-top: 15px;
+            font-size: 12px;
         }
 
         .login-link a {
@@ -249,14 +259,25 @@
         .flash-message {
             background: #fff0f0;
             color: #bd2424;
-            padding: 12px;
-            margin-bottom: 18px;
+            padding: 10px;
+            margin-bottom: 12px;
             border-radius: 8px;
+            font-size: 13px;
         }
 
+        /* TABLET RESPONSIVE */
+
         @media(max-width: 900px) {
+
+            nav {
+                padding: 12px 20px;
+            }
+
             .main-container {
+                max-width: 650px;
                 flex-direction: column;
+                min-height: auto;
+                margin: 20px auto;
             }
 
             .left-section,
@@ -265,26 +286,112 @@
             }
 
             .left-section {
-                padding: 50px 30px;
+                padding: 35px 30px;
+                min-height: 300px;
             }
 
             .left-section h1 {
-                font-size: 42px;
+                font-size: 35px;
+            }
+
+            .left-section h2 {
+                font-size: 27px;
             }
 
             .features {
-                margin-top: 35px;
+                margin-top: 25px;
             }
 
+            .right-section {
+                padding: 20px 10px;
+            }
+
+            .register-card {
+                max-width: 520px;
+            }
+        }
+
+        /* MOBILE RESPONSIVE */
+
+        @media (max-width: 600px) {
+
             nav {
-                padding: 15px;
+                height: auto;
+                min-height: 65px;
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 12px 15px;
+            }
+
+            .logo {
+                font-size: 20px;
             }
 
             nav a {
-                margin-left: 8px;
-                font-size: 13px;
+                margin-left: 7px;
+                font-size: 12px;
+            }
+
+            .main-container {
+                width: 100%;
+                padding: 0 12px;
+                margin: 15px auto;
+            }
+
+            .left-section {
+                padding: 30px 22px;
+                min-height: 270px;
+            }
+
+            .left-section h1 {
+                font-size: 30px;
+                margin-bottom: 15px;
+            }
+
+            .left-section h2 {
+                font-size: 24px;
+            }
+
+            .left-section p {
+                font-size: 14px;
+                margin-top: 15px;
+            }
+
+            .features {
+                margin-top: 25px;
+                flex-wrap: wrap;
+            }
+
+            .features div {
+                font-size: 12px;
+            }
+
+            .features span {
+                font-size: 23px;
+            }
+
+            .right-section {
+                padding: 15px 0;
+            }
+
+            .register-card {
+                padding: 22px 18px;
+                border-radius: 14px;
+            }
+
+            .register-card h1 {
+                font-size: 23px;
+            }
+
+            .form-group {
+                margin-bottom: 12px;
+            }
+
+            .login-link {
+                font-size: 11px;
             }
         }
+
     </style>
 </head>
 
@@ -457,6 +564,13 @@
             <div class="login-link">
                 Already have an account?
                 <a href="/login">Login</a>
+            </div>
+
+            <div class="login-link">
+                Registering as a workspace operator?
+                <a href="/operator-register">
+                    Register as Workspace Owner
+                </a>
             </div>
 
         </div>

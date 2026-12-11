@@ -27,10 +27,10 @@
         .container {
             display: flex;
             width: 100%;
-            max-width: 1150px;
-            min-height: 650px;
+            max-width: 1050px;
+            min-height: 580px;
             background: white;
-            border-radius: 20px;
+            border-radius: 18px;
             overflow: hidden;
             box-shadow: 0 15px 50px rgba(20, 50, 90, 0.15);
         }
@@ -38,8 +38,9 @@
         /* LEFT SIDE */
 
         .left {
-            width: 52%;
-            padding: 55px;
+            width: 50%;
+            min-width: 0;
+            padding: 40px;
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -55,9 +56,9 @@
         }
 
         .logo {
-            font-size: 27px;
+            font-size: 24px;
             font-weight: 700;
-            margin-bottom: 75px;
+            margin-bottom: 45px;
         }
 
         .logo span {
@@ -65,94 +66,97 @@
         }
 
         .left h1 {
-            font-size: 43px;
+            font-size: 34px;
             line-height: 1.25;
-            margin-bottom: 20px;
+            margin-bottom: 15px;
         }
 
         .left p {
-            font-size: 16px;
-            line-height: 1.8;
+            font-size: 14px;
+            line-height: 1.7;
             color: #e0ebf8;
-            max-width: 420px;
+            max-width: 380px;
         }
 
         .features {
-            margin-top: 35px;
+            margin-top: 25px;
         }
 
         .feature {
             display: flex;
             align-items: center;
-            gap: 13px;
-            margin-bottom: 20px;
-            font-size: 15px;
+            gap: 12px;
+            margin-bottom: 15px;
+            font-size: 14px;
         }
 
         .feature-icon {
-            width: 35px;
-            height: 35px;
+            width: 32px;
+            height: 32px;
             background: rgba(255,255,255,0.2);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
+            flex-shrink: 0;
         }
 
         /* RIGHT SIDE */
 
         .right {
-            width: 48%;
-            padding: 55px 65px;
+            width: 50%;
+            min-width: 0;
+            padding: 35px 45px;
             display: flex;
             flex-direction: column;
             justify-content: center;
         }
 
         .welcome-icon {
-            width: 65px;
-            height: 65px;
+            width: 55px;
+            height: 55px;
             background: #e7f1ff;
             color: #176bb5;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 30px;
-            margin-bottom: 22px;
+            font-size: 26px;
+            margin-bottom: 17px;
+            flex-shrink: 0;
         }
 
         .right h2 {
-            font-size: 32px;
+            font-size: 27px;
             color: #17365d;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
         }
 
         .subtitle {
             color: #7b8797;
-            font-size: 14px;
-            margin-bottom: 35px;
+            font-size: 13px;
+            margin-bottom: 25px;
         }
 
         .message {
             color: #d93025;
             background: #fff0ef;
-            padding: 11px;
+            padding: 10px;
             border-radius: 7px;
-            margin-bottom: 18px;
-            font-size: 14px;
+            margin-bottom: 15px;
+            font-size: 13px;
         }
 
         .form-group {
-            margin-bottom: 22px;
+            margin-bottom: 17px;
         }
 
         label {
             display: block;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 600;
             color: #34445a;
-            margin-bottom: 9px;
+            margin-bottom: 7px;
         }
 
         .input-box {
@@ -161,11 +165,11 @@
 
         .input-box input {
             width: 100%;
-            padding: 15px 45px 15px 15px;
+            padding: 12px 45px 12px 13px;
             border: 1px solid #d7e0eb;
-            border-radius: 9px;
+            border-radius: 8px;
             background: #f8fafc;
-            font-size: 14px;
+            font-size: 13px;
             outline: none;
             transition: 0.3s;
         }
@@ -199,16 +203,16 @@
 
         .login-btn {
             width: 100%;
-            padding: 16px;
+            padding: 13px;
             background: #176bb5;
             color: white;
             border: none;
-            border-radius: 9px;
-            font-size: 16px;
+            border-radius: 8px;
+            font-size: 14px;
             font-weight: 600;
             cursor: pointer;
             transition: 0.3s;
-            margin-top: 8px;
+            margin-top: 5px;
         }
 
         .login-btn:hover {
@@ -219,8 +223,8 @@
 
         .register {
             text-align: center;
-            margin-top: 28px;
-            font-size: 14px;
+            margin-top: 20px;
+            font-size: 13px;
             color: #7b8797;
         }
 
@@ -236,49 +240,115 @@
 
         .footer {
             text-align: center;
-            margin-top: 45px;
+            margin-top: 25px;
             color: #a0aaba;
-            font-size: 12px;
+            font-size: 11px;
         }
 
-        /* MOBILE RESPONSIVE */
+        /* TABLET RESPONSIVE */
 
         @media(max-width: 800px) {
+
+            body {
+                padding: 20px;
+            }
+
             .container {
+                max-width: 600px;
+                min-height: auto;
                 flex-direction: column;
             }
 
-            .left, .right {
+            .left,
+            .right {
                 width: 100%;
             }
 
             .left {
-                padding: 40px 30px;
-                min-height: 350px;
+                padding: 30px;
+                min-height: 300px;
             }
 
             .logo {
-                margin-bottom: 35px;
+                margin-bottom: 25px;
             }
 
             .left h1 {
-                font-size: 32px;
+                font-size: 29px;
             }
 
             .right {
-                padding: 45px 30px;
+                padding: 30px;
             }
         }
 
+        /* MOBILE RESPONSIVE */
+
         @media(max-width: 450px) {
+
             body {
-                padding: 10px;
+                padding: 12px;
+            }
+
+            .container {
+                border-radius: 14px;
+            }
+
+            .left {
+                padding: 25px 22px;
+                min-height: 270px;
+            }
+
+            .logo {
+                font-size: 21px;
+                margin-bottom: 20px;
+            }
+
+            .left h1 {
+                font-size: 25px;
+            }
+
+            .left p {
+                font-size: 13px;
+            }
+
+            .feature {
+                font-size: 12px;
+                margin-bottom: 11px;
+            }
+
+            .feature-icon {
+                width: 28px;
+                height: 28px;
+            }
+
+            .right {
+                padding: 25px 20px;
+            }
+
+            .welcome-icon {
+                width: 48px;
+                height: 48px;
+                font-size: 23px;
             }
 
             .right h2 {
-                font-size: 26px;
+                font-size: 24px;
+            }
+
+            .subtitle {
+                margin-bottom: 20px;
+            }
+
+            .form-group {
+                margin-bottom: 15px;
+            }
+
+            .footer {
+                margin-top: 22px;
             }
         }
+
     </style>
 </head>
 

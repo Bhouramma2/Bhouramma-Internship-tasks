@@ -8,29 +8,35 @@
 
     <style>
         * {
+            margin: 0;
+            padding: 0;
             box-sizing: border-box;
             font-family: Arial, sans-serif;
         }
 
         body {
-            margin: 0;
-            background: #f4f6fa;
+            background: #f3f6fa;
             color: #26334a;
         }
+
+        /* LEFT SIDEBAR */
 
         .sidebar {
             width: 240px;
             height: 100vh;
-            background: #14213d;
-            color: white;
             position: fixed;
             top: 0;
             left: 0;
-            padding: 25px 18px;
+            background: #14213d;
+            padding: 25px 15px;
+            overflow-y: auto;
         }
 
-        .sidebar h2 {
+        .logo {
+            color: white;
             font-size: 21px;
+            font-weight: bold;
+            text-align: center;
             margin-bottom: 35px;
         }
 
@@ -38,20 +44,24 @@
             display: block;
             color: white;
             text-decoration: none;
-            padding: 15px 12px;
-            margin-bottom: 8px;
-            border-radius: 7px;
-            font-size: 15px;
+            padding: 14px 15px;
+            margin-bottom: 7px;
+            border-radius: 5px;
+            font-size: 14px;
         }
 
         .sidebar a:hover,
         .sidebar a.active {
-            background: #2865c7;
+            background: #1769aa;
         }
 
+        /* MAIN CONTENT */
+
         .main {
-            margin-left: 240px;
-            padding: 35px;
+            width: 92%;
+            max-width: 1150px;
+            margin: 24px auto;
+            margin-left: calc(240px + (100% - 240px - min(92%, 1150px)) / 2);
         }
 
         .header {
@@ -59,60 +69,67 @@
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            margin-bottom: 30px;
+            margin-bottom: 25px;
         }
 
         .header h1 {
             margin: 0 0 8px;
             color: #193b63;
+            font-size: 27px;
         }
 
         .header p {
             color: #718096;
             margin: 0;
+            font-size: 14px;
         }
+
+        /* STATISTICS */
 
         .stats {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 20px;
+            gap: 18px;
         }
 
         .card {
             background: white;
-            padding: 24px;
-            border-radius: 12px;
+            padding: 21px;
+            border-radius: 10px;
             box-shadow: 0 3px 12px rgba(0,0,0,0.06);
             border-left: 5px solid #2865c7;
         }
 
         .card h3 {
             color: #64748b;
-            font-size: 15px;
-            margin: 0 0 15px;
+            font-size: 14px;
+            margin: 0 0 13px;
         }
 
         .card h2 {
             color: #2865c7;
-            font-size: 32px;
+            font-size: 29px;
             margin: 0;
         }
 
+        /* RECENT ACTIVITIES */
+
         .activity {
             background: white;
-            padding: 25px;
-            margin-top: 30px;
-            border-radius: 12px;
+            padding: 22px;
+            margin-top: 25px;
+            border-radius: 10px;
             box-shadow: 0 3px 12px rgba(0,0,0,0.06);
         }
 
         .activity h2 {
             color: #193b63;
-            margin-top: 0;
-            margin-bottom: 22px;
+            margin-bottom: 20px;
+            font-size: 21px;
         }
 
         .table-wrapper {
+            width: 100%;
             overflow-x: auto;
         }
 
@@ -123,10 +140,10 @@
         }
 
         th, td {
-            padding: 15px 12px;
+            padding: 13px 12px;
             text-align: left;
             border-bottom: 1px solid #edf0f5;
-            font-size: 14px;
+            font-size: 13px;
         }
 
         th {
@@ -159,35 +176,63 @@
             color: #718096;
         }
 
-        @media(max-width: 1000px) {
+        /* RESPONSIVE */
+
+        @media (max-width: 1100px) {
+            .main {
+                width: calc(100% - 280px);
+                margin-left: 260px;
+            }
+
             .stats {
                 grid-template-columns: repeat(2, 1fr);
             }
         }
 
-        @media(max-width: 650px) {
+        @media (max-width: 600px) {
             .sidebar {
                 width: 100%;
                 height: auto;
                 position: relative;
+                padding: 15px;
             }
 
-            .sidebar h2 {
+            .logo {
                 margin-bottom: 15px;
             }
 
             .sidebar a {
                 display: inline-block;
-                padding: 10px;
+                padding: 9px;
+                margin: 3px;
+                font-size: 12px;
             }
 
             .main {
-                margin-left: 0;
-                padding: 20px;
+                width: 94%;
+                margin: 16px auto;
+            }
+
+            .header h1 {
+                font-size: 23px;
             }
 
             .stats {
                 grid-template-columns: 1fr;
+                gap: 13px;
+            }
+
+            .card {
+                padding: 18px;
+            }
+
+            .activity {
+                padding: 15px;
+                margin-top: 18px;
+            }
+
+            .activity h2 {
+                font-size: 18px;
             }
         }
     </style>
@@ -195,17 +240,31 @@
 
 <body>
 
+<!-- LEFT SIDEBAR -->
+
 <div class="sidebar">
 
-    <h2>🏢 Book My Seat</h2>
+    <div class="logo">🏢 Book My Seat</div>
 
     <a href="/admin" class="active">📊 Dashboard</a>
+
     <a href="/admin/workspaces">🏢 Workspaces</a>
+
     <a href="/admin/seats">💺 Seats</a>
+
     <a href="/admin/bookings">📋 Bookings</a>
+
+    <a href="{{ url_for('admin_qr_verification') }}">⌗ QR Verification</a>
+
+    <a href="/admin/operators">👥 Operator Verification</a>
+
+    <a href="{{ url_for('admin_owner_assignment') }}">👤 Owner Assignment</a>
+
     <a href="/logout">🚪 Logout</a>
 
 </div>
+
+<!-- MAIN CONTENT -->
 
 <div class="main">
 
@@ -215,6 +274,8 @@
             <p>Welcome, {{ admin_name }}! Manage your workspace bookings.</p>
         </div>
     </div>
+
+    <!-- STATISTICS -->
 
     <div class="stats">
 
@@ -239,6 +300,8 @@
         </div>
 
     </div>
+
+    <!-- RECENT BOOKING ACTIVITIES -->
 
     <div class="activity">
 
